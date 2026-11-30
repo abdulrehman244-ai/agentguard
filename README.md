@@ -4,7 +4,7 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-emerald.svg)](LICENSE)
-[![Tests: Milestone 1](https://img.shields.io/badge/tests-15%20passed-brightgreen.svg)](#verification--quality-gates)
+[![Tests: Milestone 2](https://img.shields.io/badge/tests-21%20passed-brightgreen.svg)](#verification--quality-gates)
 
 ---
 
@@ -91,7 +91,7 @@ The lightweight FastAPI console ships with a pre-seeded in-memory demo account (
 | :--- | :--- | :--- |
 | **Milestone 0** | Workspace Bootstrap, `pyproject.toml`, Boundary Smoke Tests & GitHub Sync | **Complete** (`2/2` tests) |
 | **Milestone 1** | Cryptographic Capability Tokens (Ed25519 + HMAC-SHA256, Monotonic Attenuation) | **Complete** (`13/13` tests) |
-| **Milestone 2** | Dual-LLM Quarantine Pattern & Strict Pydantic Schemas (`extra="forbid"`) | Planned |
+| **Milestone 2** | Dual-LLM Quarantine Pattern & Strict Pydantic Schemas (`extra="forbid"`) | **Complete** (`6/6` tests) |
 | **Milestone 3** | Mock Tool Executor, `AgentGuardProxy`, Audit Lineage & 4 Attack Scenarios | Planned |
 | **Milestone 4** | FastAPI Proxy Bridge & Lightweight HMAC Session Auth (`/api/auth/*`, `/api/simulate`) | Planned |
 | **Milestone 5** | Obsidian Dark Web Dashboard (`AuthScreen` + 4 Security Views + `TraceDrawer`) | Planned |
