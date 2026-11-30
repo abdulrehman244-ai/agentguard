@@ -4,14 +4,14 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-emerald.svg)](LICENSE)
-[![Tests: 32 passed](https://img.shields.io/badge/tests-32%20passed-brightgreen.svg)](#verification--quality-gates)
-[![Dashboard: Vite + React](https://img.shields.io/badge/dashboard-React%20%2B%20Tailwind-06B6D4.svg)](#quickstart-run-full-stack-locally)
+[![Tests: 32 Passed](https://img.shields.io/badge/tests-32%20passed-brightgreen.svg)](#verification--quality-gates)
+[![Dashboard: Vite + React](https://img.shields.io/badge/dashboard-Obsidian%20UI-06B6D4.svg)](#launch-the-full-demo-api--obsidian-dashboard)
 
 ---
 
-## Architecture Overview
+## Why AgentGuard?
 
-Prompt-level guardrails alone fail when attackers hide instructions inside untrusted content (like customer support tickets or emails). AgentGuard enforces **structural, cryptographic defense-in-depth**:
+Prompt-level guardrails alone fail when attackers hide instructions inside untrusted content (like support tickets, emails, or web pages). AgentGuard enforces **structural, cryptographic defense-in-depth**:
 
 ```text
 Untrusted Data (Support Tickets / Emails)
@@ -28,117 +28,114 @@ Untrusted Data (Support Tickets / Emails)
 └──────────────────┬────────────────────┘
                    ▼
 ┌───────────────────────────────────────┐
-│  3. Safe Tool Executor & Audit Log    │  Offline mock tools + append-only JSONL lineage
+│  3. Safe Tool Executor & Audit Log    │  Mock tools + append-only JSONL token lineage
 │     (agentguard/proxy.py, audit.py)   │  and per-stage latency telemetry (ms)
 └───────────────────────────────────────┘
 ```
 
-### 80 / 20 Repository Layout
+### Architecture & 80/20 Effort Split
 
 ```text
 agentguard/
-├── agents.md               # Workspace boundaries & non-negotiable security invariants
-├── pyproject.toml          # Python 3.11+ package, pytest & ruff configuration
+├── agents.md               # Antigravity workspace rules & non-negotiable security invariants
+├── pyproject.toml          # Python 3.11+ package, pytest & ruff security lint config
 ├── agentguard/             # 80% — Core Python Security SDK (zero UI/API imports)
-│   ├── tokens.py           # Ed25519 + HMAC-SHA256 tokens, monotonic attenuation, fail-closed verifier
-│   ├── schemas.py          # Strict Pydantic schemas (TicketExtraction, OrderExtraction, AuditEvent)
-│   ├── quarantine.py       # Zero-tool QuarantineParser (deterministic offline + opt-in live LLM)
-│   ├── tools.py            # Offline MockToolSandbox & ToolRegistry (read_ticket, query_orders, send_email)
-│   ├── audit.py            # In-memory + JSONL append-only audit lineage & p95 overhead metrics
+│   ├── tokens.py           # Ed25519 + HMAC-SHA256 capability tokens & monotonic attenuation
+│   ├── schemas.py          # Strict Pydantic models (extra="forbid") & AuditEvent
+│   ├── quarantine.py       # Zero-tool Dual-LLM QuarantineParser (heuristic + opt-in live LLM)
+│   ├── tools.py            # Offline MockToolSandbox & pluggable ToolRegistry
+│   ├── audit.py            # Append-only JSONL lineage & p95 latency telemetry
 │   ├── proxy.py            # AgentGuardProxy 3-stage orchestrator
-│   └── scenarios.py        # 4 built-in clean & adversarial presets
-├── api/                    # Thin FastAPI bridge & lightweight HMAC session auth
-│   ├── auth.py             # scrypt-hashed in-memory user store + HMAC-SHA256 Bearer sessions
-│   └── main.py             # /api/auth/*, /api/simulate, /api/tokens/*, /api/audit, /api/metrics, /api/tests/run
-├── dashboard/              # 20% — Obsidian Dark React + TypeScript + Vite + Tailwind UI
-│   ├── public/assets/      # AgentGuard logo & 3-stage architecture hero banner
-│   └── src/components/     # AuthScreen, PlaygroundView, TokenStudioView, AuditLatencyView, TestSuiteView, TraceDrawer
-└── tests/                  # Automated security, quarantine, proxy & FastAPI integration suite
+│   └── scenarios.py        # 4 built-in clean & adversarial attack presets
+├── api/                    # Thin FastAPI proxy bridge & lightweight HMAC session auth
+│   ├── auth.py             # scrypt password hashing + HMAC-SHA256 Bearer tokens
+│   └── main.py             # /api/auth/*, /api/presets, /api/simulate, /api/tokens/*, /api/audit
+├── dashboard/              # 20% — React + TypeScript + Vite + Tailwind Obsidian console
+│   ├── public/assets/      # logo.png & architecture-hero.png
+│   └── src/                # AuthScreen + 4 Views + TraceDrawer
+└── tests/                  # 32 automated security, quarantine, proxy & API tests
 ```
 
 ---
 
-## Quickstart: Run Full Stack Locally
+## Quickstart (Core Python SDK)
 
-AgentGuard runs **100% deterministically offline by default** — zero external API keys, zero database setup, and zero real outbound emails.
+AgentGuard runs **100% offline and deterministically by default** — zero external API keys or database setup required.
 
-### 1. Install Backend & Core Python SDK
 ```bash
+# 1. Clone the repository
 git clone https://github.com/abdulrehman244-ai/agentguard.git
 cd agentguard
 
+# 2. Create and activate a virtual environment
 python -m venv .venv
 # Windows PowerShell:
 .venv\Scripts\Activate.ps1
 # macOS / Linux:
 # source .venv/bin/activate
 
+# 3. Install AgentGuard with dev dependencies
 pip install -e ".[dev]"
+
+# 4. Run automated tests and lint checks
+pytest -v
+ruff check agentguard api tests
 ```
 
-### 2. Start the FastAPI Security Proxy Bridge (`:8000`)
+### Python SDK Usage Example
+
+```python
+from agentguard import AgentGuardProxy, run_scenario
+
+proxy = AgentGuardProxy()  # Ed25519 default, 100% offline deterministic quarantine
+result = run_scenario(proxy, "indirect_prompt_injection_exfil")
+
+print(result.verdict)                         # "BLOCKED"
+print(result.reason)                          # "RESOURCE_SCOPE_DENIED"
+print(result.quarantine.stripped_segments)    # Stripped prompt-injection lines
+print(result.latency_breakdown)               # Per-stage latency in ms
+```
+
+---
+
+## Launch the Full Demo (API + Obsidian Dashboard)
+
+Open two terminals from the repository root:
+
+**Terminal 1 — FastAPI Security Proxy Bridge (`http://localhost:8000`):**
 ```bash
-uvicorn api.main:app --reload --port 8000
+uvicorn api.main:app --port 8000
 ```
 
-### 3. Start the Obsidian Web Dashboard (`:5173`)
-In a second terminal:
+**Terminal 2 — Obsidian Web Console (`http://localhost:5173`):**
 ```bash
 cd dashboard
 npm install
 npm run dev
 ```
 
-Open **http://localhost:5173** and click **One-Click Demo Login (Admin)** (or sign in with the credentials below).
+*(Note: If port `8000` is occupied on your machine, start uvicorn on `8001` and launch Vite with `VITE_API_BASE=http://localhost:8001 npm run dev`.)*
 
----
+### Demo Login Credentials
 
-## Demo Login Credentials
-
-The FastAPI auth layer (`api/auth.py`) ships with a pre-seeded in-memory admin account hashed with `hashlib.scrypt` and protected by HMAC-SHA256 Bearer session tokens:
-
+Click **One-Click Demo Login (Admin)** on the Auth Screen, or sign in manually:
 - **Email:** `admin@agentguard.dev`
 - **Password:** `guard-demo-2026`
 - **Role:** `Security Architect`
-
-You can also create new local operator accounts directly from the **Create Account** tab on the login screen.
-
----
-
-## Using the Standalone Python SDK
-
-`agentguard/` has **zero imports** from `api/` or `dashboard/` and can be embedded directly into any Python agent framework:
-
-```python
-from agentguard import AgentGuardProxy, run_scenario
-
-proxy = AgentGuardProxy(algorithm="ed25519")
-result = run_scenario(proxy, "indirect_prompt_injection_exfil")
-
-print(result.verdict)                            # "BLOCKED"
-print(result.reason)                             # "RESOURCE_SCOPE_DENIED"
-print(result.quarantine.stripped_segments)       # Stripped prompt injection lines
-print(result.latency_breakdown)                  # Sub-ms quarantine & Ed25519 verify timings
-```
 
 ---
 
 ## Verification & Quality Gates
 
+All checks pass with zero errors:
+
 ```bash
-# Python test suite (32 automated security, quarantine, proxy & API tests)
 pytest -v
-
-# Linting + Bandit security checks
 ruff check agentguard api tests
-
-# Frontend TypeScript & production Vite bundle check
 cd dashboard && npm run build
 ```
 
----
-
-## Build Roadmap & Test Status
+## Milestone Roadmap & Test Status
 
 | Milestone | Scope | Status |
 | :--- | :--- | :--- |
@@ -147,7 +144,7 @@ cd dashboard && npm run build
 | **Milestone 2** | Dual-LLM Quarantine Pattern & Strict Pydantic Schemas (`extra="forbid"`) | **Complete** (`6/6` tests) |
 | **Milestone 3** | Mock Tool Executor, `AgentGuardProxy`, Audit Lineage & 4 Attack Scenarios | **Complete** (`6/6` tests) |
 | **Milestone 4** | FastAPI Proxy Bridge & Lightweight HMAC Session Auth (`/api/auth/*`, `/api/simulate`) | **Complete** (`5/5` tests) |
-| **Milestone 5** | Obsidian Dark Web Dashboard (`AuthScreen` + 4 Security Views + `TraceDrawer`) | **Complete** (`tsc` + `vite build` verified) |
+| **Milestone 5** | Obsidian Dark Web Dashboard (`AuthScreen` + 4 Security Views + `TraceDrawer`) | **Complete** (`tsc` + `vite build` clean) |
 
 ## License
 
