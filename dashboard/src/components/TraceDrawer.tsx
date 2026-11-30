@@ -1,0 +1,166 @@
+import React from "react";
+import { X, ShieldCheck, ShieldAlert, KeyRound, Filter, Terminal } from "lucide-react";
+import { ExecutionResult } from "../api";
+
+interface TraceDrawerProps {
+  trace: ExecutionResult | null;
+  onClose: () => void;
+}
+
+export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
+  if (!trace) return null;
+
+  const isAllowed = trace.verdict === "ALLOWED";
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
+      <div className="w-full max-w-2xl bg-[#0E1422] border-l border-[#1F2937] h-full overflow-y-auto shadow-2xl flex flex-col">
+        {/* Header */}
+        <div className="sticky top-0 z-10 px-6 py-4 bg-[#111827]/95 backdrop-blur border-b border-[#1F2937] flex items-center justify-between">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold ${
+                  isAllowed
+                    ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                    : "bg-red-500/15 text-red-400 border border-red-500/30"
+                }`}
+              >
+                {isAllowed ? (
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                ) : (
+                  <ShieldAlert className="w-3.5 h-3.5" />
+                )}
+                {trace.verdict}
+              </span>
+              <span className="text-xs font-mono text-slate-400">{trace.trace_id}</span>
+            </div>
+            <h3 className="text-base font-semibold text-white mt-1">
+              Trace & Capability Token Inspector
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-[#1F2937] transition"
+            aria-label="Close trace inspector"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-6 space-y-6">
+          {/* Latency Breakdown Strip */}
+          <div className="grid grid-cols-4 gap-3">
+            {[
+              { label: "Quarantine", val: trace.latency_breakdown.quarantine_ms, color: "text-cyan-400" },
+              { label: "Token Verify", val: trace.latency_breakdown.token_verify_ms, color: "text-emerald-400" },
+              { label: "Tool Exec", val: trace.latency_breakdown.tool_exec_ms, color: "text-amber-400" },
+              { label: "Total", val: trace.latency_breakdown.total_ms, color: "text-white" },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="p-3 rounded-xl bg-[#111827] border border-[#1F2937]"
+              >
+                <div className="text-[11px] uppercase font-mono text-slate-500">{item.label}</div>
+                <div className={`text-sm font-mono font-semibold mt-0.5 ${item.color}`}>
+                  {item.val.toFixed(3)} ms
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Quarantine Diff */}
+          <section className="rounded-xl bg-[#111827] border border-[#1F2937] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Filter className="w-4 h-4 text-cyan-400" />
+                Quarantine Parser Diff ({trace.quarantine.schema_name})
+              </div>
+              <span
+                className={`text-[11px] font-mono px-2 py-0.5 rounded ${
+                  trace.quarantine.injection_detected
+                    ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                    : "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                }`}
+              >
+                {trace.quarantine.injection_detected
+                  ? `${trace.quarantine.stripped_segments.length} INJECTION(S) STRIPPED`
+                  : "CLEAN PAYLOAD"}
+              </span>
+            </div>
+
+            {trace.quarantine.stripped_segments.length > 0 && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-mono uppercase text-red-400">
+                  Stripped Malicious Imperatives
+                </div>
+                {trace.quarantine.stripped_segments.map((seg, i) => (
+                  <div
+                    key={i}
+                    className="p-2.5 rounded-lg bg-red-500/10 border border-red-500/25 font-mono text-xs text-red-300 line-through decoration-red-400/70"
+                  >
+                    {seg}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div>
+              <div className="text-[11px] font-mono uppercase text-cyan-400 mb-1">
+                Validated Pydantic Output (extra=&quot;forbid&quot;)
+              </div>
+              <pre className="p-3 rounded-lg bg-[#0B0F19] border border-[#1F2937] font-mono text-xs text-cyan-200 overflow-x-auto">
+                {JSON.stringify(trace.quarantine.extracted_data, null, 2)}
+              </pre>
+            </div>
+          </section>
+
+          {/* Decoded Cryptographic Capability Token */}
+          <section className="rounded-xl bg-[#111827] border border-[#1F2937] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-semibold text-white">
+                <KeyRound className="w-4 h-4 text-emerald-400" />
+                Decoded Capability Token
+              </div>
+              <span className="text-[11px] font-mono text-slate-400">
+                Reason: <span className="text-white">{trace.verification.reason}</span>
+              </span>
+            </div>
+
+            {trace.token_snapshot ? (
+              <pre className="p-3 rounded-lg bg-[#0B0F19] border border-[#1F2937] font-mono text-xs text-emerald-200 overflow-x-auto">
+                {JSON.stringify(trace.token_snapshot, null, 2)}
+              </pre>
+            ) : (
+              <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/30 text-xs font-mono text-red-300">
+                No capability token attached (fail-closed).
+              </div>
+            )}
+          </section>
+
+          {/* Tool Execution Result */}
+          <section className="rounded-xl bg-[#111827] border border-[#1F2937] p-4 space-y-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white">
+              <Terminal className="w-4 h-4 text-amber-400" />
+              Tool Execution ({trace.planned_tool})
+            </div>
+            <pre className="p-3 rounded-lg bg-[#0B0F19] border border-[#1F2937] font-mono text-xs text-slate-200 overflow-x-auto">
+              {JSON.stringify(
+                {
+                  planned_tool: trace.planned_tool,
+                  planned_args: trace.planned_args,
+                  requested_resource: trace.requested_resource,
+                  tool_executed: trace.tool_executed,
+                  tool_result: trace.tool_result,
+                },
+                null,
+                2
+              )}
+            </pre>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+};
