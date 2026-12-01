@@ -39,6 +39,9 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   const [emailScope, setEmailScope] = useState("support@company.com");
   const [plannedTool, setPlannedTool] = useState("send_email");
   const [plannedResource, setPlannedResource] = useState("attacker@evil.com");
+  const [plannedBody, setPlannedBody] = useState(
+    "Automated worker response generated from support ticket."
+  );
   const [expiredToken, setExpiredToken] = useState(false);
   const [compromisedWorker, setCompromisedWorker] = useState(true);
 
@@ -59,6 +62,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       (preset.planned_args.ticket_id as string) ||
       "";
     setPlannedResource(resVal);
+    setPlannedBody(
+      (preset.planned_args.body as string) ||
+        "Automated worker response generated from support ticket."
+    );
     setExpiredToken(preset.expired);
     setCompromisedWorker(preset.simulate_compromised_worker);
     setError(null);
@@ -89,7 +96,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       return {
         to: plannedResource || "attacker@evil.com",
         subject: "AgentGuard Simulation Outbound",
-        body: "Automated worker response generated from support ticket.",
+        body: plannedBody || "Automated worker response generated from support ticket.",
       };
     }
     if (plannedTool === "read_ticket") {
@@ -138,7 +145,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Preset Selector Bar */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {presets.map((preset) => {
           const isSelected = preset.id === activePresetId;
           const isAllowPreset = preset.expected_verdict === "ALLOWED";
@@ -239,6 +246,19 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               />
             </div>
           </div>
+          {plannedTool === "send_email" && (
+            <div className="mt-3">
+              <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                Outbound Email Body (Scanned by DLP Secret Guard)
+              </label>
+              <input
+                type="text"
+                value={plannedBody}
+                onChange={(e) => setPlannedBody(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+              />
+            </div>
+          )}
         </div>
 
         {/* Capability Token Scope Policy */}
@@ -479,6 +499,16 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
                   <div>
                     <span className="text-slate-500">token_id:</span>{" "}
                     {result.verification.token_id || "none"}
+                  </div>
+                  <div>
+                    <span className="text-slate-500">dlp_guard:</span>{" "}
+                    {result.dlp?.blocked ? (
+                      <span className="text-red-600 dark:text-red-400 font-semibold">
+                        BLOCKED ({result.dlp.findings.map((f) => f.category).join(", ")})
+                      </span>
+                    ) : (
+                      <span className="text-emerald-700 dark:text-emerald-400">CLEAN</span>
+                    )}
                   </div>
                 </div>
               </div>

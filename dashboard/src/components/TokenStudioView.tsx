@@ -14,6 +14,8 @@ export const TokenStudioView: React.FC = () => {
   const [rootToken, setRootToken] = useState<CapabilityToken | null>(null);
   const [childToken, setChildToken] = useState<CapabilityToken | null>(null);
   const [verifyResult, setVerifyResult] = useState<VerificationResult | null>(null);
+  const [childVerifyResult, setChildVerifyResult] = useState<VerificationResult | null>(null);
+  const [revokedNotice, setRevokedNotice] = useState<string | null>(null);
   const [escalationAlert, setEscalationAlert] = useState<string | null>(null);
   const [tamperedPreview, setTamperedPreview] = useState<boolean>(false);
   const [loading, setLoading] = useState(false);
@@ -33,6 +35,8 @@ export const TokenStudioView: React.FC = () => {
     setLoading(true);
     setEscalationAlert(null);
     setVerifyResult(null);
+    setChildVerifyResult(null);
+    setRevokedNotice(null);
     setChildToken(null);
     setTamperedPreview(false);
     try {
@@ -77,6 +81,45 @@ export const TokenStudioView: React.FC = () => {
       consume_step: false,
     });
     setVerifyResult(res);
+  };
+
+  const handleRevokeRoot = async () => {
+    if (!rootToken) return;
+    const res = await api.revokeToken(rootToken.token_id);
+    setRevokedNotice(
+      `Kill-Switch Activated: ${res.token_id} and all derived child tokens are now REVOKED.`
+    );
+    const rootCheck = await api.verifyToken({
+      token: rootToken as unknown as Record<string, unknown>,
+      requested_tool: "send_email",
+      requested_resource: "support@company.com",
+      consume_step: false,
+    });
+    setVerifyResult(rootCheck);
+    if (childToken) {
+      const childCheck = await api.verifyToken({
+        token: childToken as unknown as Record<string, unknown>,
+        requested_tool: childToken.allowed_tools[0] || "send_email",
+        requested_resource: "support@company.com",
+        consume_step: false,
+      });
+      setChildVerifyResult(childCheck);
+    }
+  };
+
+  const handleVerifyChild = async () => {
+    if (!childToken) return;
+    const tool = childToken.allowed_tools[0] || "send_email";
+    const resource =
+      childToken.resource_scopes[tool]?.[0] ||
+      (tool === "send_email" ? "support@company.com" : "cust_1001");
+    const res = await api.verifyToken({
+      token: childToken as unknown as Record<string, unknown>,
+      requested_tool: tool,
+      requested_resource: resource,
+      consume_step: false,
+    });
+    setChildVerifyResult(res);
   };
 
   const handleAttenuate = async (forceEscalation: boolean) => {
@@ -207,7 +250,22 @@ export const TokenStudioView: React.FC = () => {
               <Wrench className="w-3.5 h-3.5" />
               Tamper Payload (+admin_shell)
             </button>
+            <button
+              type="button"
+              disabled={!rootToken}
+              onClick={handleRevokeRoot}
+              className="px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 font-mono text-xs flex items-center gap-1.5 transition disabled:opacity-40"
+            >
+              <AlertOctagon className="w-3.5 h-3.5" />
+              Revoke Token (Kill Switch)
+            </button>
           </div>
+
+          {revokedNotice && (
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/35 text-xs font-mono text-amber-900 dark:text-amber-300">
+              {revokedNotice}
+            </div>
+          )}
 
           {verifyResult && (
             <div
@@ -344,10 +402,37 @@ export const TokenStudioView: React.FC = () => {
 
           {childToken ? (
             <div className="space-y-2">
-              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs font-mono text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                Lineage verified: {rootToken?.token_id} → {childToken.token_id}
+              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs font-mono text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <span>
+                    Lineage verified: {rootToken?.token_id} → {childToken.token_id}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleVerifyChild}
+                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0B0F19] border border-emerald-300 dark:border-emerald-500/40 text-[11px] font-mono text-emerald-700 dark:text-emerald-300 hover:opacity-90"
+                >
+                  Verify Child
+                </button>
               </div>
+              {childVerifyResult && (
+                <div
+                  className={`p-2.5 rounded-xl border text-xs font-mono flex items-center justify-between ${
+                    childVerifyResult.allowed
+                      ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
+                      : "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/35 text-red-800 dark:text-red-300"
+                  }`}
+                >
+                  <span>
+                    CHILD CHECK →{" "}
+                    <strong>{childVerifyResult.allowed ? "ALLOWED" : "BLOCKED"}</strong> (
+                    {childVerifyResult.reason})
+                  </span>
+                  <span>{childVerifyResult.latency_ms.toFixed(3)} ms</span>
+                </div>
+              )}
               <pre className="p-3.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] font-mono text-[11px] text-cyan-900 dark:text-cyan-200 overflow-x-auto max-h-72">
                 {JSON.stringify(childToken, null, 2)}
               </pre>

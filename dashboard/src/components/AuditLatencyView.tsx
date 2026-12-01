@@ -3,11 +3,18 @@ import {
   Activity,
   Download,
   Gauge,
+  Link2,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
-import { api, AuditEvent, ExecutionResult, MetricsSummary } from "../api";
+import {
+  api,
+  AuditChainVerification,
+  AuditEvent,
+  ExecutionResult,
+  MetricsSummary,
+} from "../api";
 
 interface AuditLatencyViewProps {
   refreshSignal: number;
@@ -19,6 +26,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
   onTraceSelect,
 }) => {
   const [metrics, setMetrics] = useState<MetricsSummary | null>(null);
+  const [chainStatus, setChainStatus] = useState<AuditChainVerification | null>(null);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [verdictFilter, setVerdictFilter] = useState<string>("ALL");
   const [toolFilter, setToolFilter] = useState<string>("ALL");
@@ -27,12 +35,14 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [m, a] = await Promise.all([
+      const [m, a, c] = await Promise.all([
         api.metrics(),
         api.audit({ verdict: verdictFilter, tool: toolFilter }),
+        api.verifyAuditChain(),
       ]);
       setMetrics(m);
       setEvents(a.events);
+      setChainStatus(c);
     } finally {
       setLoading(false);
     }
@@ -67,6 +77,49 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* SHA-256 Tamper-Evident Hash-Chain Integrity Banner */}
+      <div
+        className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+          chainStatus?.valid !== false
+            ? "bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30"
+            : "bg-red-50 dark:bg-red-500/10 border-red-300 dark:border-red-500/40"
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <Link2
+            className={`w-5 h-5 ${
+              chainStatus?.valid !== false
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-red-600 dark:text-red-400"
+            }`}
+          />
+          <div>
+            <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+              <span>
+                SHA-256 AUDIT HASH CHAIN:{" "}
+                {chainStatus?.valid !== false ? "INTACT (NON-REPUDIATION VERIFIED)" : "TAMPERED"}
+              </span>
+              <span className="px-2 py-0.5 rounded bg-white/80 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-[10px] text-cyan-700 dark:text-cyan-400">
+                {chainStatus?.checked_events ?? 0} link(s) verified
+              </span>
+            </div>
+            <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 mt-0.5">
+              Head Digest:{" "}
+              <code className="text-slate-800 dark:text-slate-200">
+                {(chainStatus?.head_hash || "0".repeat(64)).slice(0, 28)}...
+              </code>
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={loadData}
+          className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] hover:border-cyan-500/50 text-xs font-mono text-slate-800 dark:text-slate-200 transition"
+        >
+          Re-Verify Hash Chain
+        </button>
+      </div>
+
       {/* Top KPI Cards */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
@@ -292,6 +345,11 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                         {ev.token_id || "no-token"}
                         {ev.parent_token_id ? ` ← ${ev.parent_token_id}` : ""}
                       </div>
+                      {ev.event_hash && (
+                        <div className="text-[10px] text-slate-400 dark:text-slate-500">
+                          sha256:{ev.event_hash.slice(0, 14)}…
+                        </div>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <div className="text-slate-900 dark:text-white">{ev.requested_tool}</div>

@@ -134,6 +134,53 @@ export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
             </div>
           </section>
 
+          {/* DLP Secret Guard & SHA-256 Hash-Chain Proof */}
+          <section className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                DLP Secret Guard & Tamper-Evident SHA-256 Chain
+              </div>
+              <span
+                className={`text-[11px] font-mono px-2 py-0.5 rounded ${
+                  trace.dlp?.blocked
+                    ? "bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30"
+                    : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
+                }`}
+              >
+                {trace.dlp?.blocked
+                  ? `${trace.dlp.findings.length} SECRET(S) BLOCKED`
+                  : "DLP CLEAN"}
+              </span>
+            </div>
+
+            {trace.dlp?.findings?.length > 0 && (
+              <div className="space-y-1.5">
+                {trace.dlp.findings.map((f, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/25 font-mono text-xs text-red-700 dark:text-red-300 flex items-center justify-between"
+                  >
+                    <span>
+                      {f.rule_id} · {f.category} ({f.severity})
+                    </span>
+                    <span className="text-red-600 dark:text-red-400">{f.masked_sample}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="p-3 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] font-mono text-[11px] text-slate-700 dark:text-slate-300 space-y-1 break-all">
+              <div>
+                <span className="text-slate-500">prev_hash: </span>
+                {trace.audit_event.prev_hash}
+              </div>
+              <div>
+                <span className="text-cyan-700 dark:text-cyan-400">event_hash: </span>
+                {trace.audit_event.event_hash}
+              </div>
+            </div>
+          </section>
+
           {/* Decoded Cryptographic Capability Token */}
           <section className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-4 space-y-3">
             <div className="flex items-center justify-between">

@@ -74,7 +74,7 @@ class QuarantineResult(BaseModel):
 
 
 class AuditEvent(BaseModel):
-    """Append-only structured audit record capturing full token lineage and latency."""
+    """Append-only tamper-evident audit record with SHA-256 hash chaining and token lineage."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -91,8 +91,11 @@ class AuditEvent(BaseModel):
     reason: str
     injection_detected: bool = False
     stripped_segments: list[str] = Field(default_factory=list)
+    dlp_findings: list[str] = Field(default_factory=list)
     quarantine_ms: float = Field(default=0.0, ge=0.0)
     token_verify_ms: float = Field(default=0.0, ge=0.0)
     tool_exec_ms: float = Field(default=0.0, ge=0.0)
     total_ms: float = Field(default=0.0, ge=0.0)
     tool_output_preview: str | None = None
+    prev_hash: str = ""
+    event_hash: str = ""

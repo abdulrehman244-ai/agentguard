@@ -40,6 +40,7 @@ def test_health_and_presets_endpoints() -> None:
         "indirect_prompt_injection_exfil",
         "scope_escalation_attempt",
         "expired_token_replay",
+        "dlp_secret_exfiltration",
     ]
 
 
@@ -169,7 +170,7 @@ def test_simulate_audit_metrics_and_sandbox_flow() -> None:
     suite = client.post("/api/tests/run", headers=headers)
     assert suite.status_code == 200
     assert suite.json()["all_passed"] is True
-    assert suite.json()["passed"] == 6
+    assert suite.json()["passed"] == 9
 
 
 def test_token_studio_mint_attenuate_tamper_and_verify() -> None:

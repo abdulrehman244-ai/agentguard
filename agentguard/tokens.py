@@ -359,7 +359,7 @@ class TokenAuthority:
 
 
 class TokenVerifier:
-    """Fail-closed verifier for cryptographic capability tokens."""
+    """Fail-closed verifier for cryptographic capability tokens with revocation kill-switch."""
 
     def __init__(
         self,
@@ -371,6 +371,21 @@ class TokenVerifier:
         self._public_key = public_key
         self._hmac_secret = hmac_secret
         self._step_counts: dict[str, int] = {}
+        self._revoked_tokens: set[str] = set()
+
+    def revoke(self, token_id: str) -> None:
+        """Immediately revoke a capability token (and any direct child referencing it)."""
+        self._revoked_tokens.add(token_id)
+
+    def is_revoked(self, token_id: str, parent_token_id: str | None = None) -> bool:
+        """Return True if either the token or its parent token has been revoked."""
+        if token_id in self._revoked_tokens:
+            return True
+        return bool(parent_token_id and parent_token_id in self._revoked_tokens)
+
+    def list_revoked(self) -> list[str]:
+        """Return sorted list of revoked token IDs for security audit visibility."""
+        return sorted(self._revoked_tokens)
 
     def _verify_signature(self, token: CapabilityToken) -> bool:
         if not token.signature:
@@ -446,6 +461,9 @@ class TokenVerifier:
 
         if not self._verify_signature(parsed_token):
             return _result(False, "INVALID_SIGNATURE", parsed_token.token_id)
+
+        if self.is_revoked(parsed_token.token_id, parsed_token.parent_token_id):
+            return _result(False, "TOKEN_REVOKED", parsed_token.token_id)
 
         current_time = _ensure_utc(now) if now is not None else _utc_now()
         if current_time >= _ensure_utc(parsed_token.expires_at):

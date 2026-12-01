@@ -4,14 +4,14 @@
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-emerald.svg)](LICENSE)
-[![Tests: 32 Passed](https://img.shields.io/badge/tests-32%20passed-brightgreen.svg)](#verification--quality-gates)
-[![Dashboard: Vite + React](https://img.shields.io/badge/dashboard-Obsidian%20UI-06B6D4.svg)](#launch-the-full-demo-api--obsidian-dashboard)
+[![Security: STRIDE & OWASP LLM](https://img.shields.io/badge/security-STRIDE%20%2B%20OWASP%20LLM-10B981.svg)](SECURITY.md)
+[![Tests: 38 Passed](https://img.shields.io/badge/tests-38%20passed-brightgreen.svg)](#verification--quality-gates)
 
 ---
 
 ## Why AgentGuard?
 
-Prompt-level guardrails alone fail when attackers hide instructions inside untrusted content (like support tickets, emails, or web pages). AgentGuard enforces **structural, cryptographic defense-in-depth**:
+Prompt-level guardrails alone fail when attackers hide instructions inside untrusted content (like support tickets, emails, or web pages). AgentGuard enforces **structural, cryptographic defense-in-depth** aligned with **STRIDE**, **CIA Triad**, and **OWASP LLM Top 10** (see full threat model in [`SECURITY.md`](SECURITY.md)):
 
 ```text
 Untrusted Data (Support Tickets / Emails)
@@ -23,13 +23,13 @@ Untrusted Data (Support Tickets / Emails)
 └──────────────────┬────────────────────┘
                    ▼
 ┌───────────────────────────────────────┐
-│  2. Capability Token Gate             │  Ed25519 / HMAC-SHA256 signed capability tokens;
-│     (agentguard/tokens.py)            │  fail-closed verification + monotonic attenuation
+│  2. Capability Token Gate             │  Ed25519 / HMAC-SHA256 tokens, monotonic attenuation,
+│     (agentguard/tokens.py)            │  step budgets & cascading kill-switch revocation
 └──────────────────┬────────────────────┘
                    ▼
 ┌───────────────────────────────────────┐
-│  3. Safe Tool Executor & Audit Log    │  Mock tools + append-only JSONL token lineage
-│     (agentguard/proxy.py, audit.py)   │  and per-stage latency telemetry (ms)
+│  3. DLP Secret Guard & Safe Executor  │  Blocks leaked API keys/PEM/JWT/SSN/CC before side effects;
+│     (agentguard/dlp.py, audit.py)     │  appends SHA-256 hash-chained tamper-evident audit logs
 └───────────────────────────────────────┘
 ```
 

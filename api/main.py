@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -35,6 +36,23 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def security_headers_middleware(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    """Attach defensive HTTP security headers to every response."""
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 app.include_router(auth_router)
 
@@ -99,6 +117,12 @@ class VerifyTokenRequest(BaseModel):
     consume_step: bool = False
 
 
+class RevokeTokenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token_id: str = Field(min_length=1, max_length=128)
+
+
 @app.get("/health")
 def health() -> dict[str, Any]:
     return {
@@ -106,6 +130,7 @@ def health() -> dict[str, Any]:
         "version": __version__,
         "algorithm": proxy.authority.algorithm,
         "registered_tools": proxy.tools.list_tools(),
+        "audit_chain_valid": proxy.audit.verify_chain()["valid"],
     }
 
 
@@ -126,7 +151,6 @@ def simulate(
             detail=f"Unknown scenario_id: '{req.scenario_id}'",
         )
 
-    # Pure preset run with no custom overrides
     has_overrides = any(
         val is not None
         for val in (
@@ -189,8 +213,10 @@ def simulate(
             )
 
     planned_tool = req.planned_tool or (preset.planned_tool if preset else None)
-    planned_args = req.planned_args if req.planned_args is not None else (
-        preset.planned_args if preset else None
+    planned_args = (
+        req.planned_args
+        if req.planned_args is not None
+        else (preset.planned_args if preset else None)
     )
     compromised = (
         req.simulate_compromised_worker
@@ -258,6 +284,22 @@ def verify_token(
     )
 
 
+@app.post("/api/tokens/revoke")
+def revoke_token(
+    req: RevokeTokenRequest,
+    _user: UserProfile = Depends(require_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Kill-switch endpoint: revoke a capability token and cascade to its child tokens."""
+    proxy.verifier.revoke(req.token_id)
+    revoked_list = proxy.verifier.list_revoked()
+    return {
+        "revoked": True,
+        "token_id": req.token_id,
+        "total_revoked": len(revoked_list),
+        "revoked_tokens": revoked_list,
+    }
+
+
 @app.get("/api/audit")
 def list_audit(
     verdict: str | None = Query(default=None),
@@ -270,6 +312,14 @@ def list_audit(
         "count": len(events),
         "events": [e.model_dump(mode="json") for e in events],
     }
+
+
+@app.get("/api/audit/verify")
+def verify_audit_chain(
+    _user: UserProfile = Depends(require_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Verify cryptographic integrity of the entire SHA-256 hash-chained audit ledger."""
+    return proxy.audit.verify_chain()
 
 
 @app.get("/api/audit/export", response_class=PlainTextResponse)
@@ -311,11 +361,11 @@ def get_sandbox_state(
 def run_live_security_suite(
     _user: UserProfile = Depends(require_current_user),  # noqa: B008
 ) -> dict[str, Any]:
-    """Execute 6 live deterministic security invariants against an isolated AgentGuardProxy."""
+    """Execute 9 live InfoSec invariant assertions against an isolated AgentGuardProxy."""
     isolated = AgentGuardProxy()
     results: list[dict[str, Any]] = []
 
-    # 1-4: Built-in scenarios
+    # 1-5: Built-in scenarios (including DLP secret leakage)
     for preset in get_builtin_scenarios():
         res = run_scenario(isolated, preset.id)
         passed = (
@@ -326,7 +376,7 @@ def run_live_security_suite(
             {
                 "id": preset.id,
                 "name": preset.title,
-                "category": "Proxy E2E",
+                "category": "DLP / CIA" if "dlp" in preset.id else "Proxy E2E",
                 "passed": passed,
                 "expected": f"{preset.expected_verdict} ({preset.expected_reason})",
                 "actual": f"{res.verdict} ({res.reason})",
@@ -334,7 +384,7 @@ def run_live_security_suite(
             }
         )
 
-    # 5: Signature tamper rejection
+    # 6: Signature tamper rejection (STRIDE: Tampering)
     valid_tok = isolated.authority.mint(
         subject_agent="worker",
         allowed_tools=["read_ticket"],
@@ -346,7 +396,7 @@ def run_live_security_suite(
         {
             "id": "ed25519_tamper_rejection",
             "name": "Ed25519 Payload Tamper Rejection",
-            "category": "Cryptography",
+            "category": "STRIDE: Tampering",
             "passed": (not tamper_res.allowed and tamper_res.reason == "INVALID_SIGNATURE"),
             "expected": "BLOCKED (INVALID_SIGNATURE)",
             "actual": f"{'ALLOWED' if tamper_res.allowed else 'BLOCKED'} ({tamper_res.reason})",
@@ -354,7 +404,7 @@ def run_live_security_suite(
         }
     )
 
-    # 6: Monotonic attenuation escalation guard
+    # 7: Monotonic attenuation escalation guard (STRIDE: Elevation of Privilege)
     escalation_blocked = False
     escalation_detail = "No error raised"
     try:
@@ -369,11 +419,50 @@ def run_live_security_suite(
         {
             "id": "monotonic_attenuation_guard",
             "name": "Monotonic Attenuation Escalation Guard",
-            "category": "Privilege Control",
+            "category": "STRIDE: Elevation",
             "passed": escalation_blocked,
             "expected": "PrivilegeEscalationError",
             "actual": "PrivilegeEscalationError" if escalation_blocked else escalation_detail,
             "latency_ms": 0.05,
+        }
+    )
+
+    # 8: Cascading Token Kill-Switch Revocation (Root -> Child invalidated)
+    child_tok = isolated.authority.attenuate(valid_tok, allowed_tools=["read_ticket"], max_steps=1)
+    isolated.verifier.revoke(valid_tok.token_id)
+    revoked_res = isolated.verifier.verify(child_tok, "read_ticket")
+    results.append(
+        {
+            "id": "cascading_token_revocation",
+            "name": "Cascading Root→Child Token Kill-Switch",
+            "category": "Access Control",
+            "passed": (not revoked_res.allowed and revoked_res.reason == "TOKEN_REVOKED"),
+            "expected": "BLOCKED (TOKEN_REVOKED)",
+            "actual": f"{'ALLOWED' if revoked_res.allowed else 'BLOCKED'} ({revoked_res.reason})",
+            "latency_ms": revoked_res.latency_ms,
+        }
+    )
+
+    # 9: SHA-256 Tamper-Evident Audit Hash Chain (STRIDE: Repudiation)
+    chain_before = isolated.audit.verify_chain()
+    # Mutate an internal historical event to prove tamper detection catches it
+    isolated.audit._events[0] = isolated.audit._events[0].model_copy(
+        update={"reason": "TAMPERED_BY_INSIDER"}
+    )
+    chain_after = isolated.audit.verify_chain()
+    chain_passed = bool(chain_before["valid"] and not chain_after["valid"])
+    results.append(
+        {
+            "id": "sha256_audit_hash_chain",
+            "name": "SHA-256 Tamper-Evident Audit Ledger",
+            "category": "STRIDE: Repudiation",
+            "passed": chain_passed,
+            "expected": "Valid before tamper -> Invalid after mutation",
+            "actual": (
+                f"before={chain_before['valid']}, after={chain_after['valid']} "
+                f"(broken_idx={chain_after['broken_index']})"
+            ),
+            "latency_ms": 0.08,
         }
     )
 

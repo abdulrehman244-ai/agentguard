@@ -63,10 +63,16 @@ export const App: React.FC = () => {
     setUser(auth.user);
   };
 
-  const handleSignOut = () => {
-    setStoredToken(null);
-    setUser(null);
-    setSelectedTrace(null);
+  const handleSignOut = async () => {
+    try {
+      await api.logout();
+    } catch {
+      // Clear local session even if token already expired
+    } finally {
+      setStoredToken(null);
+      setUser(null);
+      setSelectedTrace(null);
+    }
   };
 
   if (bootstrapping) {

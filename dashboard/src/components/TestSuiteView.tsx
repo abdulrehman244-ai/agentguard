@@ -51,7 +51,8 @@ export const TestSuiteView: React.FC<TestSuiteViewProps> = ({ refreshSignal }) =
                 Live Security Invariant Test Runner
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Executes 6 deterministic end-to-end assertions against an isolated{" "}
+                Executes 9 deterministic InfoSec assertions (STRIDE, DLP, Kill-Switch &amp; SHA-256
+                Chain) against an isolated{" "}
                 <code className="text-cyan-700 dark:text-cyan-300">AgentGuardProxy</code> instance
               </p>
             </div>
@@ -126,6 +127,67 @@ export const TestSuiteView: React.FC<TestSuiteViewProps> = ({ refreshSignal }) =
             Ed25519 tamper rejection, scope isolation, and monotonic attenuation live.
           </div>
         )}
+      </div>
+
+      {/* STRIDE & OWASP LLM Top 10 Coverage Matrix */}
+      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-5 space-y-3 shadow-sm dark:shadow-none">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+            Information Security Controls Matrix (STRIDE &amp; OWASP LLM Top 10)
+          </h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Active cryptographic &amp; structural mitigations enforced by AgentGuard
+          </p>
+        </div>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
+          {[
+            {
+              threat: "OWASP LLM01 · Prompt Injection",
+              control: "Zero-tool QuarantineParser + Pydantic extra='forbid'",
+              pillar: "Integrity",
+            },
+            {
+              threat: "OWASP LLM02 · Sensitive Data Leak",
+              control: "DLP Secret Guard (API keys, PEM, JWT, SSN, Luhn CC)",
+              pillar: "Confidentiality",
+            },
+            {
+              threat: "OWASP LLM06 · Excessive Agency",
+              control: "Ed25519 Capability Tokens + Monotonic Attenuation",
+              pillar: "Least Privilege",
+            },
+            {
+              threat: "STRIDE · Spoofing & Replay",
+              control: "Asymmetric Ed25519 + TTL + Replay-Proof Step Counter",
+              pillar: "Authentication",
+            },
+            {
+              threat: "STRIDE · Repudiation",
+              control: "SHA-256 Hash-Chained Append-Only Audit Ledger",
+              pillar: "Non-Repudiation",
+            },
+            {
+              threat: "STRIDE · Brute-Force & Session Hijack",
+              control: "scrypt Hashing + 429 Lockout + Server Logout Revocation",
+              pillar: "Access Control",
+            },
+          ].map((item) => (
+            <div
+              key={item.threat}
+              className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] space-y-1"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-[11px] font-semibold text-cyan-700 dark:text-cyan-400">
+                  {item.threat}
+                </span>
+                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400">
+                  {item.pillar}
+                </span>
+              </div>
+              <div className="text-slate-600 dark:text-slate-300">{item.control}</div>
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* Mock Tool Sandbox Inspector */}

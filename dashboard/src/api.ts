@@ -66,6 +66,19 @@ export interface VerificationResult {
   requested_resource: string | null;
 }
 
+export interface DLPFinding {
+  rule_id: string;
+  category: string;
+  severity: string;
+  masked_sample: string;
+}
+
+export interface DLPScanResult {
+  blocked: boolean;
+  findings: DLPFinding[];
+  redacted_preview: string;
+}
+
 export interface AuditEvent {
   event_id: string;
   trace_id: string;
@@ -80,11 +93,14 @@ export interface AuditEvent {
   reason: string;
   injection_detected: boolean;
   stripped_segments: string[];
+  dlp_findings: string[];
   quarantine_ms: number;
   token_verify_ms: number;
   tool_exec_ms: number;
   total_ms: number;
   tool_output_preview: string | null;
+  prev_hash: string;
+  event_hash: string;
 }
 
 export interface ExecutionResult {
@@ -94,6 +110,7 @@ export interface ExecutionResult {
   reason: string;
   quarantine: QuarantineResult;
   verification: VerificationResult;
+  dlp: DLPScanResult;
   planned_tool: string;
   planned_args: Record<string, unknown>;
   requested_resource: string | null;
@@ -115,11 +132,29 @@ export interface MetricsSummary {
   blocked_count: number;
   block_rate: number;
   injections_detected: number;
+  dlp_blocks: number;
   avg_quarantine_ms: number;
   avg_token_verify_ms: number;
   avg_tool_exec_ms: number;
   avg_total_ms: number;
   p95_overhead_ms: number;
+  chain_valid: boolean;
+  chain_head_hash: string;
+}
+
+export interface AuditChainVerification {
+  valid: boolean;
+  checked_events: number;
+  broken_index: number | null;
+  head_hash: string;
+  reason: string;
+}
+
+export interface RevokeTokenResponse {
+  revoked: boolean;
+  token_id: string;
+  total_revoked: number;
+  revoked_tokens: string[];
 }
 
 export interface SandboxSnapshot {
@@ -235,6 +270,11 @@ export const api = {
 
   me: () => request<UserProfile>("/api/auth/me"),
 
+  logout: () =>
+    request<{ status: string }>("/api/auth/logout", {
+      method: "POST",
+    }),
+
   presets: () => request<{ presets: ScenarioPreset[] }>("/api/presets"),
 
   simulate: (payload: Record<string, unknown>) =>
@@ -279,6 +319,12 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  revokeToken: (tokenId: string) =>
+    request<RevokeTokenResponse>("/api/tokens/revoke", {
+      method: "POST",
+      body: JSON.stringify({ token_id: tokenId }),
+    }),
+
   audit: (params?: { verdict?: string; tool?: string }) => {
     const q = new URLSearchParams();
     if (params?.verdict && params.verdict !== "ALL") q.set("verdict", params.verdict);
@@ -286,6 +332,8 @@ export const api = {
     const suffix = q.toString() ? `?${q.toString()}` : "";
     return request<{ count: number; events: AuditEvent[] }>(`/api/audit${suffix}`);
   },
+
+  verifyAuditChain: () => request<AuditChainVerification>("/api/audit/verify"),
 
   traceDetail: (traceId: string) => request<ExecutionResult>(`/api/audit/${traceId}`),
 

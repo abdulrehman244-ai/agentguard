@@ -78,19 +78,20 @@ def test_audit_lineage_and_jsonl_persistence(tmp_path: Path) -> None:
         assert res.reason == preset.expected_reason
 
     events = proxy.audit.list_events()
-    assert len(events) == 4
+    assert len(events) == 5
     blocked_events = proxy.audit.list_events(verdict="BLOCKED")
-    assert len(blocked_events) == 3
+    assert len(blocked_events) == 4
 
     metrics = proxy.audit.compute_metrics()
-    assert metrics["total_runs"] == 4
+    assert metrics["total_runs"] == 5
     assert metrics["allowed_count"] == 1
-    assert metrics["blocked_count"] == 3
-    assert metrics["block_rate"] == 75.0
+    assert metrics["blocked_count"] == 4
+    assert metrics["block_rate"] == 80.0
     assert metrics["p95_overhead_ms"] > 0.0
+    assert metrics["chain_valid"] is True
 
     lines = jsonl_file.read_text(encoding="utf-8").strip().splitlines()
-    assert len(lines) == 4
+    assert len(lines) == 5
 
 
 def test_attenuated_child_token_lineage_recorded_in_audit() -> None:
