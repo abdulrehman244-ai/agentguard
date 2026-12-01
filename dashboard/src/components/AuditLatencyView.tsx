@@ -69,81 +69,87 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
     <div className="space-y-6">
       {/* Top KPI Cards */}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#111827] border border-[#1F2937] rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
+          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
             <span>TOTAL SIMULATIONS</span>
-            <Activity className="w-4 h-4 text-cyan-400" />
+            <Activity className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
           </div>
-          <div className="text-2xl font-bold text-white mt-2 font-mono">
+          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono">
             {metrics?.total_runs ?? 0}
           </div>
-          <div className="text-xs text-slate-400 mt-1">
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {metrics?.allowed_count ?? 0} allowed · {metrics?.injections_detected ?? 0} injections
           </div>
         </div>
 
-        <div className="bg-[#111827] border border-[#1F2937] rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
+          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
             <span>ATTACKS BLOCKED</span>
-            <ShieldAlert className="w-4 h-4 text-red-400" />
+            <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400" />
           </div>
-          <div className="text-2xl font-bold text-red-400 mt-2 font-mono">
+          <div className="text-2xl font-bold text-red-600 dark:text-red-400 mt-2 font-mono">
             {metrics?.blocked_count ?? 0}
           </div>
-          <div className="text-xs text-slate-400 mt-1">
-            Block rate: <span className="text-white font-mono">{metrics?.block_rate ?? 0}%</span>
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Block rate:{" "}
+            <span className="text-slate-900 dark:text-white font-mono">
+              {metrics?.block_rate ?? 0}%
+            </span>
           </div>
         </div>
 
-        <div className="bg-[#111827] border border-[#1F2937] rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
+          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
             <span>AVG TOKEN VERIFY</span>
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
+            <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-emerald-400 mt-2 font-mono">
+          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2 font-mono">
             {(metrics?.avg_token_verify_ms ?? 0).toFixed(3)} ms
           </div>
-          <div className="text-xs text-slate-400 mt-1">
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Avg quarantine:{" "}
-            <span className="text-cyan-300 font-mono">
+            <span className="text-cyan-700 dark:text-cyan-300 font-mono">
               {(metrics?.avg_quarantine_ms ?? 0).toFixed(3)} ms
             </span>
           </div>
         </div>
 
-        <div className="bg-[#111827] border border-[#1F2937] rounded-2xl p-4">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-400">
+        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
+          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
             <span>P95 PROXY OVERHEAD</span>
-            <Gauge className="w-4 h-4 text-amber-400" />
+            <Gauge className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
-          <div className="text-2xl font-bold text-amber-300 mt-2 font-mono">
+          <div className="text-2xl font-bold text-amber-600 dark:text-amber-300 mt-2 font-mono">
             {(metrics?.p95_overhead_ms ?? 0).toFixed(3)} ms
           </div>
-          <div className="text-xs text-slate-400 mt-1">Quarantine + Ed25519 signature check</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+            Quarantine + Ed25519 signature check
+          </div>
         </div>
       </div>
 
       {/* Stacked Latency Breakdown Chart */}
-      <div className="bg-[#111827] border border-[#1F2937] rounded-2xl p-5">
+      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-5 shadow-sm dark:shadow-none">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-semibold text-white">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
               Per-Stage Latency Breakdown (Recent Traces)
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Stacked comparison of Quarantine Parser vs. Ed25519 Token Verification vs. Tool
               Execution
             </p>
           </div>
-          <div className="flex items-center gap-4 text-[11px] font-mono text-slate-300">
+          <div className="flex items-center gap-4 text-[11px] font-mono text-slate-600 dark:text-slate-300">
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-cyan-400" /> Quarantine
+              <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500 dark:bg-cyan-400" /> Quarantine
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-400" /> Token Verify
+              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 dark:bg-emerald-400" /> Token
+              Verify
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-amber-400" /> Tool Exec
+              <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 dark:bg-amber-400" /> Tool Exec
             </span>
           </div>
         </div>
@@ -157,21 +163,29 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
             {chartEvents.map((ev) => {
               const qPct = Math.max(2, (ev.quarantine_ms / maxTotalMs) * 100);
               const vPct = Math.max(2, (ev.token_verify_ms / maxTotalMs) * 100);
-              const tPct = ev.tool_exec_ms > 0 ? Math.max(2, (ev.tool_exec_ms / maxTotalMs) * 100) : 0;
+              const tPct =
+                ev.tool_exec_ms > 0 ? Math.max(2, (ev.tool_exec_ms / maxTotalMs) * 100) : 0;
               return (
-                <div key={ev.event_id} className="grid grid-cols-12 items-center gap-3 text-xs font-mono">
-                  <div className="col-span-3 truncate text-slate-300">
+                <div
+                  key={ev.event_id}
+                  className="grid grid-cols-12 items-center gap-3 text-xs font-mono"
+                >
+                  <div className="col-span-3 truncate text-slate-700 dark:text-slate-300">
                     <span
-                      className={ev.verdict === "ALLOWED" ? "text-emerald-400" : "text-red-400"}
+                      className={
+                        ev.verdict === "ALLOWED"
+                          ? "text-emerald-600 dark:text-emerald-400"
+                          : "text-red-600 dark:text-red-400"
+                      }
                     >
                       ●
                     </span>{" "}
                     {ev.trace_id}
                   </div>
-                  <div className="col-span-7 bg-[#0B0F19] h-5 rounded-md overflow-hidden border border-[#1F2937] flex">
+                  <div className="col-span-7 bg-slate-100 dark:bg-[#0B0F19] h-5 rounded-md overflow-hidden border border-slate-200 dark:border-[#1F2937] flex">
                     <div
                       style={{ width: `${Math.min(100, qPct)}%` }}
-                      className="bg-cyan-500/80 h-full"
+                      className="bg-cyan-500/85 h-full"
                       title={`Quarantine: ${ev.quarantine_ms.toFixed(3)} ms`}
                     />
                     <div
@@ -182,12 +196,12 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                     {tPct > 0 && (
                       <div
                         style={{ width: `${Math.min(100, tPct)}%` }}
-                        className="bg-amber-400/85 h-full"
+                        className="bg-amber-400/90 h-full"
                         title={`Tool Exec: ${ev.tool_exec_ms.toFixed(3)} ms`}
                       />
                     )}
                   </div>
-                  <div className="col-span-2 text-right text-slate-400">
+                  <div className="col-span-2 text-right text-slate-600 dark:text-slate-400">
                     {ev.total_ms.toFixed(3)} ms
                   </div>
                 </div>
@@ -198,11 +212,13 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
       </div>
 
       {/* Filterable Audit Lineage Table */}
-      <div className="bg-[#111827] border border-[#1F2937] rounded-2xl overflow-hidden">
-        <div className="p-4 border-b border-[#1F2937] flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl overflow-hidden shadow-sm dark:shadow-none">
+        <div className="p-4 border-b border-slate-200 dark:border-[#1F2937] flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-white">Append-Only Audit Lineage Log</h3>
-            <p className="text-xs text-slate-400">
+            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Append-Only Audit Lineage Log
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               Click any row to open the decoded capability token & quarantine diff drawer
             </p>
           </div>
@@ -210,7 +226,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
             <select
               value={verdictFilter}
               onChange={(e) => setVerdictFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-[#0B0F19] border border-[#1F2937] text-xs font-mono text-slate-200"
+              className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-800 dark:text-slate-200"
             >
               <option value="ALL">All Verdicts</option>
               <option value="ALLOWED">ALLOWED</option>
@@ -219,7 +235,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
             <select
               value={toolFilter}
               onChange={(e) => setToolFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-[#0B0F19] border border-[#1F2937] text-xs font-mono text-slate-200"
+              className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-800 dark:text-slate-200"
             >
               <option value="ALL">All Tools</option>
               <option value="read_ticket">read_ticket</option>
@@ -229,7 +245,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
             <button
               type="button"
               onClick={loadData}
-              className="p-1.5 rounded-lg bg-[#0B0F19] border border-[#1F2937] text-slate-300 hover:text-white"
+              className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
               aria-label="Refresh audit log"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
@@ -237,7 +253,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
             <button
               type="button"
               onClick={handleExportJsonl}
-              className="px-3 py-1.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/40 text-cyan-300 text-xs font-mono flex items-center gap-1.5"
+              className="px-3 py-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-500/15 hover:bg-cyan-100 dark:hover:bg-cyan-500/25 border border-cyan-300 dark:border-cyan-500/40 text-cyan-800 dark:text-cyan-300 text-xs font-mono flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5" />
               Export JSONL
@@ -248,7 +264,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#0E1422] border-b border-[#1F2937] text-[11px] font-mono uppercase text-slate-400">
+              <tr className="bg-slate-50 dark:bg-[#0E1422] border-b border-slate-200 dark:border-[#1F2937] text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400">
                 <th className="py-3 px-4">Trace / Token</th>
                 <th className="py-3 px-4">Tool & Resource</th>
                 <th className="py-3 px-4">Verdict</th>
@@ -256,7 +272,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                 <th className="py-3 px-4 text-right">Overhead</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1F2937] text-xs font-mono">
+            <tbody className="divide-y divide-slate-200 dark:divide-[#1F2937] text-xs font-mono">
               {events.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-slate-500">
@@ -268,18 +284,18 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                   <tr
                     key={ev.event_id}
                     onClick={() => handleRowClick(ev.trace_id)}
-                    className="hover:bg-[#161F31] cursor-pointer transition"
+                    className="hover:bg-slate-50 dark:hover:bg-[#161F31] cursor-pointer transition"
                   >
                     <td className="py-3 px-4">
-                      <div className="text-cyan-300">{ev.trace_id}</div>
+                      <div className="text-cyan-700 dark:text-cyan-300">{ev.trace_id}</div>
                       <div className="text-[11px] text-slate-500">
                         {ev.token_id || "no-token"}
                         {ev.parent_token_id ? ` ← ${ev.parent_token_id}` : ""}
                       </div>
                     </td>
                     <td className="py-3 px-4">
-                      <div className="text-white">{ev.requested_tool}</div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-slate-900 dark:text-white">{ev.requested_tool}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
                         {ev.requested_resource || "—"}
                       </div>
                     </td>
@@ -287,15 +303,15 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                       <span
                         className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
                           ev.verdict === "ALLOWED"
-                            ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                            : "bg-red-500/15 text-red-400 border border-red-500/30"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
+                            : "bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/30"
                         }`}
                       >
                         {ev.verdict}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-slate-300">{ev.reason}</td>
-                    <td className="py-3 px-4 text-right text-slate-300">
+                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ev.reason}</td>
+                    <td className="py-3 px-4 text-right text-slate-700 dark:text-slate-300">
                       {(ev.quarantine_ms + ev.token_verify_ms).toFixed(3)} ms
                     </td>
                   </tr>

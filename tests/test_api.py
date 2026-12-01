@@ -1,19 +1,27 @@
-"""FastAPI integration tests covering HMAC auth, protected proxy routes, and Token Studio API."""
+"""FastAPI integration tests covering signup-only HMAC auth, proxy routes, and Token Studio API."""
+
+import uuid
 
 from fastapi.testclient import TestClient
 
-from api.auth import DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD
+from api.auth import auth_service
 from api.main import app, proxy
 
 client = TestClient(app)
 
 
-def _auth_headers() -> dict[str, str]:
+def _create_user_and_headers() -> dict[str, str]:
+    email = f"operator_{uuid.uuid4().hex[:8]}@agentguard.dev"
     resp = client.post(
-        "/api/auth/login",
-        json={"email": DEMO_ADMIN_EMAIL, "password": DEMO_ADMIN_PASSWORD},
+        "/api/auth/signup",
+        json={
+            "name": "Test Operator",
+            "email": email,
+            "password": "secure-password-2026",
+            "role": "Security Architect",
+        },
     )
-    assert resp.status_code == 200
+    assert resp.status_code == 201
     token = resp.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}
 
@@ -35,31 +43,15 @@ def test_health_and_presets_endpoints() -> None:
     ]
 
 
-def test_auth_login_signup_me_and_rejections() -> None:
-    # Demo admin login succeeds
-    login_res = client.post(
-        "/api/auth/login",
-        json={"email": DEMO_ADMIN_EMAIL, "password": DEMO_ADMIN_PASSWORD},
-    )
-    assert login_res.status_code == 200
-    body = login_res.json()
-    assert body["user"]["email"] == DEMO_ADMIN_EMAIL
-    assert body["user"]["role"] == "Security Architect"
+def test_auth_requires_account_creation_then_allows_login_and_me() -> None:
+    auth_service.reset()
 
-    # /api/auth/me returns active user
-    me_res = client.get(
-        "/api/auth/me",
-        headers={"Authorization": f"Bearer {body['access_token']}"},
-    )
-    assert me_res.status_code == 200
-    assert me_res.json()["email"] == DEMO_ADMIN_EMAIL
-
-    # Invalid password rejected
-    bad_login = client.post(
+    # No seeded demo account exists — uncreated accounts cannot log in
+    no_demo = client.post(
         "/api/auth/login",
-        json={"email": DEMO_ADMIN_EMAIL, "password": "wrong-password"},
+        json={"email": "admin@agentguard.dev", "password": "guard-demo-2026"},
     )
-    assert bad_login.status_code == 401
+    assert no_demo.status_code == 401
 
     # Create new account succeeds and returns signed Bearer token
     signup_res = client.post(
@@ -73,6 +65,30 @@ def test_auth_login_signup_me_and_rejections() -> None:
     )
     assert signup_res.status_code == 201
     assert signup_res.json()["user"]["role"] == "Red Team Lead"
+
+    # Login with newly created account succeeds
+    login_res = client.post(
+        "/api/auth/login",
+        json={"email": "maya@agentguard.dev", "password": "secure-pass-2026"},
+    )
+    assert login_res.status_code == 200
+    body = login_res.json()
+    assert body["user"]["email"] == "maya@agentguard.dev"
+
+    # /api/auth/me returns active user
+    me_res = client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {body['access_token']}"},
+    )
+    assert me_res.status_code == 200
+    assert me_res.json()["email"] == "maya@agentguard.dev"
+
+    # Invalid password rejected
+    bad_login = client.post(
+        "/api/auth/login",
+        json={"email": "maya@agentguard.dev", "password": "wrong-password"},
+    )
+    assert bad_login.status_code == 401
 
     # Duplicate email returns 409
     dup_res = client.post(
@@ -99,7 +115,7 @@ def test_protected_routes_require_bearer_token() -> None:
 
 def test_simulate_audit_metrics_and_sandbox_flow() -> None:
     proxy.audit.clear()
-    headers = _auth_headers()
+    headers = _create_user_and_headers()
 
     clean_res = client.post(
         "/api/simulate",
@@ -157,7 +173,7 @@ def test_simulate_audit_metrics_and_sandbox_flow() -> None:
 
 
 def test_token_studio_mint_attenuate_tamper_and_verify() -> None:
-    headers = _auth_headers()
+    headers = _create_user_and_headers()
 
     mint_res = client.post(
         "/api/tokens/mint",

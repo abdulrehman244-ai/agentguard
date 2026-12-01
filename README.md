@@ -116,12 +116,10 @@ npm run dev
 
 *(Note: If port `8000` is occupied on your machine, start uvicorn on `8001` and launch Vite with `VITE_API_BASE=http://localhost:8001 npm run dev`.)*
 
-### Demo Login Credentials
+### Account Access & Theme Mode
 
-Click **One-Click Demo Login (Admin)** on the Auth Screen, or sign in manually:
-- **Email:** `admin@agentguard.dev`
-- **Password:** `guard-demo-2026`
-- **Role:** `Security Architect`
+- **Create Account Required:** There is no pre-seeded demo account. Open **http://localhost:5173**, create an operator account (passwords are hashed locally with `hashlib.scrypt` and sessions use signed HMAC-SHA256 Bearer tokens), and sign in with your newly created credentials.
+- **Light & Dark Mode:** Use the Sun / Moon toggle in the top-right of the login screen or console navbar to switch between Light and Obsidian Dark themes (`localStorage`-persisted).
 
 ---
 

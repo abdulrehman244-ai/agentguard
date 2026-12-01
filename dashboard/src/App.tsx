@@ -4,7 +4,9 @@ import {
   FlaskConical,
   KeyRound,
   LogOut,
+  Moon,
   Shield,
+  Sun,
   UserCircle2,
 } from "lucide-react";
 import {
@@ -15,6 +17,7 @@ import {
   setStoredToken,
   UserProfile,
 } from "./api";
+import { useTheme } from "./theme";
 import { AuthScreen } from "./components/AuthScreen";
 import { PlaygroundView } from "./components/PlaygroundView";
 import { TokenStudioView } from "./components/TokenStudioView";
@@ -32,6 +35,7 @@ const TABS: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
 ];
 
 export const App: React.FC = () => {
+  const { theme, toggleTheme } = useTheme();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [bootstrapping, setBootstrapping] = useState(true);
   const [activeTab, setActiveTab] = useState<TabId>("playground");
@@ -67,20 +71,26 @@ export const App: React.FC = () => {
 
   if (bootstrapping) {
     return (
-      <div className="min-h-screen bg-[#0B0F19] flex items-center justify-center text-sm font-mono text-cyan-400">
+      <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] flex items-center justify-center text-sm font-mono text-cyan-600 dark:text-cyan-400">
         Verifying AgentGuard session...
       </div>
     );
   }
 
   if (!user) {
-    return <AuthScreen onAuthenticated={handleAuthenticated} />;
+    return (
+      <AuthScreen
+        onAuthenticated={handleAuthenticated}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+      />
+    );
   }
 
   return (
-    <div className="min-h-screen bg-[#0B0F19] text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col transition-colors duration-200">
       {/* Top Navbar */}
-      <header className="sticky top-0 z-30 bg-[#0E1422]/95 backdrop-blur border-b border-[#1F2937]">
+      <header className="sticky top-0 z-30 bg-white/95 dark:bg-[#0E1422]/95 backdrop-blur border-b border-slate-200 dark:border-[#1F2937]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <img
@@ -90,8 +100,10 @@ export const App: React.FC = () => {
             />
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-bold text-white tracking-tight">AgentGuard</span>
-                <span className="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="font-bold text-slate-900 dark:text-white tracking-tight">
+                  AgentGuard
+                </span>
+                <span className="hidden sm:inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30">
                   PROXY ACTIVE
                 </span>
               </div>
@@ -102,7 +114,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* 4 Focused Navigation Tabs */}
-          <nav className="flex items-center gap-1 bg-[#0B0F19] p-1 rounded-xl border border-[#1F2937]">
+          <nav className="flex items-center gap-1 bg-slate-100 dark:bg-[#0B0F19] p-1 rounded-xl border border-slate-200 dark:border-[#1F2937]">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               return (
@@ -112,8 +124,8 @@ export const App: React.FC = () => {
                   onClick={() => setActiveTab(tab.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition ${
                     active
-                      ? "bg-[#161F31] text-cyan-300 border border-cyan-500/30 shadow"
-                      : "text-slate-400 hover:text-slate-200 border border-transparent"
+                      ? "bg-white dark:bg-[#161F31] text-cyan-700 dark:text-cyan-300 border border-cyan-500/40 dark:border-cyan-500/30 shadow-sm"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 border border-transparent"
                   }`}
                 >
                   {tab.icon}
@@ -123,20 +135,38 @@ export const App: React.FC = () => {
             })}
           </nav>
 
-          {/* Active User Badge & Sign Out */}
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#111827] border border-[#1F2937]">
-              <UserCircle2 className="w-4 h-4 text-cyan-400" />
+          {/* Theme Toggle, Active User Badge & Sign Out */}
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="p-2 rounded-xl bg-slate-100 dark:bg-[#111827] hover:bg-slate-200 dark:hover:bg-[#161F31] border border-slate-200 dark:border-[#1F2937] text-slate-700 dark:text-slate-200 transition"
+              title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+              aria-label="Toggle light and dark theme"
+            >
+              {theme === "dark" ? (
+                <Sun className="w-4 h-4 text-amber-400" />
+              ) : (
+                <Moon className="w-4 h-4 text-cyan-600" />
+              )}
+            </button>
+
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937]">
+              <UserCircle2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
               <div className="leading-tight">
-                <div className="text-xs font-medium text-white">{user.name}</div>
-                <div className="text-[10px] font-mono text-emerald-400">{user.role}</div>
+                <div className="text-xs font-medium text-slate-900 dark:text-white">
+                  {user.name}
+                </div>
+                <div className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+                  {user.role}
+                </div>
               </div>
             </div>
 
             <button
               type="button"
               onClick={handleSignOut}
-              className="px-3 py-1.5 rounded-xl bg-[#111827] hover:bg-red-500/15 border border-[#1F2937] hover:border-red-500/40 text-xs font-medium text-slate-300 hover:text-red-300 flex items-center gap-1.5 transition"
+              className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-[#111827] hover:bg-red-50 dark:hover:bg-red-500/15 border border-slate-200 dark:border-[#1F2937] hover:border-red-300 dark:hover:border-red-500/40 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-300 flex items-center gap-1.5 transition"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Sign Out</span>

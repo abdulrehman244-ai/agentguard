@@ -3,7 +3,7 @@
 Security Invariants:
 - Passwords are NEVER stored in plaintext (hashed via `hashlib.scrypt` with random per-user salt).
 - Session tokens are HMAC-SHA256 signed with expiration and verified in constant time.
-- Pre-seeded with demo admin `admin@agentguard.dev` / `guard-demo-2026` (Security Architect).
+- Users must create an account via `/api/auth/signup` before signing in (no demo account).
 """
 
 from __future__ import annotations
@@ -21,11 +21,6 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
-
-DEMO_ADMIN_EMAIL = "admin@agentguard.dev"
-DEMO_ADMIN_PASSWORD = "guard-demo-2026"  # noqa: S105
-DEMO_ADMIN_NAME = "Alex Vance"
-DEMO_ADMIN_ROLE = "Security Architect"
 
 _SESSION_TTL_SECONDS = 12 * 3600
 
@@ -111,18 +106,6 @@ class AuthService:
         else:
             self._secret = secrets.token_bytes(32)
         self._users_by_email: dict[str, _StoredUser] = {}
-        self._seed_demo_admin()
-
-    def _seed_demo_admin(self) -> None:
-        salt = secrets.token_bytes(16)
-        self._users_by_email[DEMO_ADMIN_EMAIL.lower()] = _StoredUser(
-            id="usr_demo_admin",
-            name=DEMO_ADMIN_NAME,
-            email=DEMO_ADMIN_EMAIL,
-            role=DEMO_ADMIN_ROLE,
-            salt_hex=salt.hex(),
-            password_hash_hex=_hash_password(DEMO_ADMIN_PASSWORD, salt),
-        )
 
     def create_session_token(
         self,
@@ -198,7 +181,7 @@ class AuthService:
         if stored is None:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid email or password.",
+                detail="Account not found. Please create an account first.",
             )
         candidate_hash = _hash_password(password, bytes.fromhex(stored.salt_hex))
         if not hmac.compare_digest(candidate_hash, stored.password_hash_hex):
@@ -233,6 +216,9 @@ class AuthService:
         self._users_by_email[normalized] = user
         profile = user.to_profile()
         return AuthResponse(access_token=self.create_session_token(profile), user=profile)
+
+    def reset(self) -> None:
+        self._users_by_email.clear()
 
 
 auth_service = AuthService()
