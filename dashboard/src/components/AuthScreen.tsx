@@ -1,21 +1,10 @@
 import React, { useState } from "react";
-import {
-  AlertCircle,
-  Eye,
-  EyeOff,
-  KeyRound,
-  Lock,
-  Moon,
-  ShieldCheck,
-  Sun,
-  UserPlus,
-  Zap,
-} from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Info, Moon, Sun } from "lucide-react";
 import { api, AuthResponse } from "../api";
 import { ThemeMode } from "../theme";
 
 interface AuthScreenProps {
-  onAuthenticated: (auth: AuthResponse) => void;
+  onAuthenticated: (auth: AuthResponse, remember?: boolean) => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
 }
@@ -27,25 +16,37 @@ const ROLES = [
   "AI Systems Engineer",
 ];
 
+const INPUT_CLASS =
+  "w-full h-10 px-3.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-600 dark:focus:border-cyan-500 focus:ring-1 focus:ring-cyan-600/20 dark:focus:ring-cyan-500/20 transition-colors";
+
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   onAuthenticated,
   theme,
   onToggleTheme,
 }) => {
-  const [mode, setMode] = useState<"signup" | "login">("signup");
+  const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState(ROLES[0]);
+  const [rememberMe, setRememberMe] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoNotice, setInfoNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const switchMode = (nextMode: "login" | "signup") => {
+    setMode(nextMode);
+    setError(null);
+    setInfoNotice(null);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoNotice(null);
 
-    if (!email.includes("@")) {
+    if (!email.trim() || !email.includes("@")) {
       setError("Please enter a valid email address.");
       return;
     }
@@ -68,7 +69,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         mode === "login"
           ? await api.login(email.trim(), password)
           : await api.signup({ name: name.trim(), email: email.trim(), password, role });
-      onAuthenticated(auth);
+      onAuthenticated(auth, mode === "login" ? rememberMe : true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed.");
     } finally {
@@ -77,285 +78,263 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row relative transition-colors duration-200">
-      {/* Floating Light/Dark Toggle */}
+    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex flex-col items-center justify-center px-4 py-10 relative transition-colors duration-200">
+      {/* Subtle Theme Toggle */}
       <button
         type="button"
         onClick={onToggleTheme}
-        className="fixed top-4 right-4 z-30 inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-white/90 dark:bg-[#111827]/90 border border-slate-200 dark:border-[#1F2937] shadow-sm text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-cyan-500/50 transition"
+        className="fixed top-4 right-4 z-20 inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
         aria-label="Toggle light and dark theme"
       >
         {theme === "dark" ? (
           <>
-            <Sun className="w-4 h-4 text-amber-400" />
-            <span>Light Mode</span>
+            <Sun className="w-3.5 h-3.5 text-amber-400" />
+            <span>Light</span>
           </>
         ) : (
           <>
-            <Moon className="w-4 h-4 text-cyan-600" />
-            <span>Dark Mode</span>
+            <Moon className="w-3.5 h-3.5 text-cyan-600" />
+            <span>Dark</span>
           </>
         )}
       </button>
 
-      {/* Left Brand & Architecture Showcase */}
-      <div className="lg:w-[54%] relative overflow-hidden border-b lg:border-b-0 lg:border-r border-slate-200 dark:border-[#1F2937] p-8 lg:p-14 flex flex-col justify-between bg-gradient-to-br from-slate-100 via-white to-cyan-50/40 dark:from-[#0B0F19] dark:via-[#0F1627] dark:to-[#0B0F19]">
-        <div className="absolute -top-24 -left-24 w-96 h-96 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 right-0 w-80 h-80 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      {/* Centered Minimalist Authentication Card */}
+      <div className="w-full max-w-[420px] bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-xl p-6 sm:p-8 shadow-sm dark:shadow-lg dark:shadow-black/25">
+        {/* Brand Identity */}
+        <div className="flex items-center gap-2.5 mb-6">
+          <img
+            src="/assets/logo.png"
+            alt="AgentGuard"
+            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-[#243044] object-cover"
+          />
+          <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">
+            AgentGuard
+          </span>
+        </div>
 
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-8">
-            <img
-              src="/assets/logo.png"
-              alt="AgentGuard Logo"
-              className="w-11 h-11 rounded-xl border border-cyan-500/30 shadow-lg shadow-cyan-500/10 object-cover"
-            />
-            <div>
-              <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                AgentGuard
-              </span>
-              <span className="ml-2.5 text-[11px] font-mono uppercase tracking-wider px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/30">
-                v0.1 SDK
-              </span>
-            </div>
-          </div>
+        {/* Simple Tab Switcher (Sign In default, Create Account secondary) */}
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="grid grid-cols-2 p-1 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] mb-6"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "login"}
+            onClick={() => switchMode("login")}
+            className={`h-9 text-xs font-medium rounded-md transition-colors ${
+              mode === "login"
+                ? "bg-white dark:bg-[#1A2333] text-slate-900 dark:text-white shadow-sm"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === "signup"}
+            onClick={() => switchMode("signup")}
+            className={`h-9 text-xs font-medium rounded-md transition-colors ${
+              mode === "signup"
+                ? "bg-white dark:bg-[#1A2333] text-slate-900 dark:text-white shadow-sm"
+                : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+            }`}
+          >
+            Create Account
+          </button>
+        </div>
 
-          <h1 className="text-3xl lg:text-4xl font-bold tracking-tight text-slate-900 dark:text-white leading-tight mb-4">
-            Capability-Based Security Proxy for{" "}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-600 to-emerald-600 dark:from-cyan-400 dark:to-emerald-400">
-              Multi-Agent LLMs
-            </span>
+        {/* Heading & Subtitle */}
+        <div className="mb-6">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            {mode === "login" ? "Welcome Back" : "Create Your Account"}
           </h1>
-          <p className="text-slate-600 dark:text-slate-400 text-base max-w-xl leading-relaxed mb-8">
-            Stop indirect prompt injection and privilege escalation before untrusted data ever
-            triggers a privileged tool call. Zero-tool quarantine meets Ed25519 cryptographic
-            capability enforcement.
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            {mode === "login"
+              ? "Sign in to access your security console."
+              : "Set up your operator account to access AgentGuard."}
           </p>
-
-          {/* Architecture Hero Banner */}
-          <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-[#1F2937] bg-white dark:bg-[#111827] shadow-xl dark:shadow-2xl mb-8">
-            <img
-              src="/assets/architecture-hero.png"
-              alt="AgentGuard 3-Stage Security Pipeline"
-              className="w-full h-48 lg:h-56 object-cover"
-            />
-            <div className="px-4 py-2.5 bg-slate-50 dark:bg-[#0E1422] border-t border-slate-200 dark:border-[#1F2937] flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
-              <span className="text-cyan-700 dark:text-cyan-400">01 Quarantine Parser</span>
-              <span className="text-slate-400 dark:text-slate-600">→</span>
-              <span className="text-emerald-700 dark:text-emerald-400">02 Ed25519 Token Gate</span>
-              <span className="text-slate-400 dark:text-slate-600">→</span>
-              <span className="text-amber-700 dark:text-amber-400">03 Audited Tool Executor</span>
-            </div>
-          </div>
-
-          {/* 3 Core Security Highlights */}
-          <div className="grid sm:grid-cols-3 gap-3.5">
-            <div className="p-4 rounded-xl bg-white/90 dark:bg-[#111827]/90 border border-slate-200 dark:border-[#1F2937] shadow-sm dark:shadow-none">
-              <ShieldCheck className="w-5 h-5 text-cyan-600 dark:text-cyan-400 mb-2" />
-              <div className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
-                Zero-Tool Quarantine
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Strips imperative prompt injections into strict Pydantic schemas (
-                <code className="text-cyan-700 dark:text-cyan-300">extra=&quot;forbid&quot;</code>).
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-white/90 dark:bg-[#111827]/90 border border-slate-200 dark:border-[#1F2937] shadow-sm dark:shadow-none">
-              <KeyRound className="w-5 h-5 text-emerald-600 dark:text-emerald-400 mb-2" />
-              <div className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
-                Monotonic Tokens
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Ed25519 capability tokens enforce scoped tools, TTLs, and narrow-only attenuation.
-              </p>
-            </div>
-            <div className="p-4 rounded-xl bg-white/90 dark:bg-[#111827]/90 border border-slate-200 dark:border-[#1F2937] shadow-sm dark:shadow-none">
-              <Zap className="w-5 h-5 text-amber-600 dark:text-amber-400 mb-2" />
-              <div className="text-sm font-semibold text-slate-900 dark:text-white mb-1">
-                Sub-ms Telemetry
-              </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Deterministic offline verification with append-only JSONL lineage and p95 latency.
-              </p>
-            </div>
-          </div>
         </div>
 
-        <div className="relative z-10 mt-8 pt-6 border-t border-slate-200 dark:border-[#1F2937]/70 flex items-center justify-between text-xs text-slate-500 font-mono">
-          <span>OFFLINE-FIRST DETERMINISTIC RUNTIME</span>
-          <span>ED25519 + HMAC-SHA256</span>
-        </div>
-      </div>
-
-      {/* Right Authentication Form (Account Creation Required — No Demo Account) */}
-      <div className="lg:w-[46%] flex items-center justify-center p-6 lg:p-12">
-        <div className="w-full max-w-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-7 shadow-xl dark:shadow-2xl">
-          <div className="flex p-1 bg-slate-100 dark:bg-[#0B0F19] rounded-xl border border-slate-200 dark:border-[#1F2937] mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("signup");
-                setError(null);
-              }}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition ${
-                mode === "signup"
-                  ? "bg-white dark:bg-[#1F2937] text-slate-900 dark:text-white shadow-sm"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-              }`}
-            >
-              Create Account
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("login");
-                setError(null);
-              }}
-              className={`flex-1 py-2 text-sm font-medium rounded-lg transition ${
-                mode === "login"
-                  ? "bg-white dark:bg-[#1F2937] text-slate-900 dark:text-white shadow-sm"
-                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
-              }`}
-            >
-              Sign In
-            </button>
+        {/* Inline Error Alert */}
+        {error && (
+          <div
+            role="alert"
+            className="mb-4 px-3.5 py-2.5 rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 text-xs flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500 dark:text-red-400" />
+            <span>{error}</span>
           </div>
+        )}
 
-          <div className="mb-5">
-            <h2 className="text-xl font-semibold text-slate-900 dark:text-white">
-              {mode === "signup" ? "Create Operator Account" : "Sign In to Console"}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              {mode === "signup"
-                ? "Create your local account to access the proxy console. Passwords are hashed with scrypt."
-                : "Sign in with an account you have already created using HMAC-signed Bearer sessions."}
-            </p>
+        {/* Inline Info Notice (Forgot Password) */}
+        {infoNotice && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/30 text-cyan-800 dark:text-cyan-200 text-xs flex items-start gap-2">
+            <Info className="w-4 h-4 shrink-0 mt-0.5 text-cyan-600 dark:text-cyan-400" />
+            <span>{infoNotice}</span>
           </div>
+        )}
 
-          {error && (
-            <div className="mb-4 p-3 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-red-700 dark:text-red-300 text-xs flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-500 dark:text-red-400" />
-              <span>{error}</span>
+        {/* Auth Form */}
+        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+          {mode === "signup" && (
+            <div>
+              <label
+                htmlFor="auth-name"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                Full Name
+              </label>
+              <input
+                id="auth-name"
+                type="text"
+                autoComplete="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ada Lovelace"
+                className={INPUT_CLASS}
+              />
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {mode === "signup" && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Full Name
-                </label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ada Lovelace"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Email Address
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  type={showPassword ? "text" : "password"}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={mode === "signup" ? "Min 8 characters" : "Enter your password"}
-                  className="w-full px-3.5 py-2.5 pr-10 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-cyan-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                  aria-label="Toggle password visibility"
-                >
-                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                </button>
-              </div>
-            </div>
-
-            {mode === "signup" && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
-                  Role
-                </label>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-sm text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
-                >
-                  {ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#0B0F19] font-semibold text-sm flex items-center justify-center gap-2 transition disabled:opacity-50"
+          <div>
+            <label
+              htmlFor="auth-email"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
             >
-              {mode === "signup" ? <UserPlus className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-              {loading
-                ? "Authenticating..."
-                : mode === "signup"
-                  ? "Create Account & Enter"
-                  : "Sign In to Console"}
-            </button>
-          </form>
-
-          <div className="mt-5 pt-4 border-t border-slate-200 dark:border-[#1F2937] text-center text-xs text-slate-500 dark:text-slate-400">
-            {mode === "login" ? (
-              <>
-                Need an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("signup");
-                    setError(null);
-                  }}
-                  className="text-cyan-600 dark:text-cyan-400 font-medium hover:underline"
-                >
-                  Create one here
-                </button>
-              </>
-            ) : (
-              <>
-                Already created an account?{" "}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode("login");
-                    setError(null);
-                  }}
-                  className="text-cyan-600 dark:text-cyan-400 font-medium hover:underline"
-                >
-                  Sign in instead
-                </button>
-              </>
-            )}
+              Email Address
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
+              className={INPUT_CLASS}
+            />
           </div>
-        </div>
+
+          <div>
+            <label
+              htmlFor="auth-password"
+              className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+            >
+              Password
+            </label>
+            <div className="relative">
+              <input
+                id="auth-password"
+                type={showPassword ? "text" : "password"}
+                autoComplete={mode === "login" ? "current-password" : "new-password"}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === "login" ? "Enter your password" : "Minimum 8 characters"}
+                className={`${INPUT_CLASS} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+
+          {mode === "login" ? (
+            <div className="flex items-center justify-between pt-0.5">
+              <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="w-3.5 h-3.5 rounded border-slate-300 dark:border-[#2A374C] bg-slate-50 dark:bg-[#0B0F19] text-cyan-600 focus:ring-cyan-500/30"
+                />
+                <span>Remember Me</span>
+              </label>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setInfoNotice(
+                    "Operator accounts run locally in memory. Create a new account or restart the API server to reset credentials."
+                  );
+                }}
+                className="text-xs font-medium text-cyan-700 dark:text-cyan-400 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors"
+              >
+                Forgot Password?
+              </button>
+            </div>
+          ) : (
+            <div>
+              <label
+                htmlFor="auth-role"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5"
+              >
+                Role
+              </label>
+              <select
+                id="auth-role"
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className={INPUT_CLASS}
+              >
+                {ROLES.map((r) => (
+                  <option key={r} value={r}>
+                    {r}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full h-10 mt-2 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-[#0B0F19] font-semibold text-sm transition-colors disabled:opacity-50"
+          >
+            {loading
+              ? mode === "login"
+                ? "Signing In..."
+                : "Creating Account..."
+              : mode === "login"
+                ? "Sign In"
+                : "Create Account"}
+          </button>
+        </form>
+
+        {/* Bottom Switch Prompt */}
+        <p className="mt-6 pt-5 border-t border-slate-200 dark:border-[#1F2937] text-center text-xs text-slate-500 dark:text-slate-400">
+          {mode === "login" ? (
+            <>
+              Don&apos;t have an account?{" "}
+              <button
+                type="button"
+                onClick={() => switchMode("signup")}
+                className="font-medium text-cyan-700 dark:text-cyan-400 hover:underline"
+              >
+                Create one.
+              </button>
+            </>
+          ) : (
+            <>
+              Already have an account?{" "}
+              <button
+                type="button"
+                onClick={() => switchMode("login")}
+                className="font-medium text-cyan-700 dark:text-cyan-400 hover:underline"
+              >
+                Sign in.
+              </button>
+            </>
+          )}
+        </p>
       </div>
     </div>
   );

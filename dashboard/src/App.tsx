@@ -58,8 +58,8 @@ export const App: React.FC = () => {
       .finally(() => setBootstrapping(false));
   }, []);
 
-  const handleAuthenticated = (auth: AuthResponse) => {
-    setStoredToken(auth.access_token);
+  const handleAuthenticated = (auth: AuthResponse, remember = true) => {
+    setStoredToken(auth.access_token, remember);
     setUser(auth.user);
   };
 
