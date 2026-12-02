@@ -1,14 +1,18 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   Bell,
   Bot,
+  CheckCheck,
+  CheckCircle2,
   FlaskConical,
   KeyRound,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   Moon,
+  RefreshCw,
   Shield,
   ShieldAlert,
   Sun,
@@ -17,6 +21,7 @@ import {
 } from "lucide-react";
 import {
   api,
+  AuditChainVerification,
   AuditEvent,
   AuthResponse,
   ExecutionResult,
@@ -62,10 +67,22 @@ export const App: React.FC = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [selectedTrace, setSelectedTrace] = useState<ExecutionResult | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
+
+  // Live topbar telemetry
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [chainInfo, setChainInfo] = useState<AuditChainVerification | null>(null);
+  const [lastChainCheck, setLastChainCheck] = useState<string | null>(null);
+  const [verifyingChain, setVerifyingChain] = useState(false);
   const [blockedAlerts, setBlockedAlerts] = useState<AuditEvent[]>([]);
+  const [readAlertIds, setReadAlertIds] = useState<Set<string>>(new Set());
+
+  // Popovers & dialogs
+  const [chainPopoverOpen, setChainPopoverOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
+
+  const chainRef = useRef<HTMLDivElement | null>(null);
+  const notifRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const existing = getStoredToken();
@@ -83,15 +100,46 @@ export const App: React.FC = () => {
       .finally(() => setBootstrapping(false));
   }, []);
 
+  // Esc key & click-outside close for topbar popovers and mobile drawer
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setChainPopoverOpen(false);
+        setNotifOpen(false);
+        setMobileNavOpen(false);
+      }
+    };
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (chainRef.current && !chainRef.current.contains(target)) {
+        setChainPopoverOpen(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(target)) {
+        setNotifOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onPointerDown);
+    };
+  }, []);
+
   const refreshShellTelemetry = useCallback(async () => {
     if (!user) return;
     try {
-      const [h, blocked] = await Promise.all([
+      const [h, ch, blocked] = await Promise.all([
         api.health(),
+        api.verifyAuditChain(),
         api.audit({ verdict: "BLOCKED" }),
       ]);
       setHealth(h);
-      setBlockedAlerts(blocked.events.slice(0, 6));
+      setChainInfo(ch);
+      setLastChainCheck(
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      );
+      setBlockedAlerts(blocked.events.slice(0, 8));
     } catch {
       setHealth(null);
     }
@@ -100,6 +148,31 @@ export const App: React.FC = () => {
   useEffect(() => {
     refreshShellTelemetry();
   }, [refreshShellTelemetry, refreshSignal]);
+
+  const handleReverifyChain = async () => {
+    setVerifyingChain(true);
+    try {
+      const ch = await api.verifyAuditChain();
+      setChainInfo(ch);
+      setLastChainCheck(
+        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+      );
+      notify(
+        ch.valid ? "Cryptographic Chain Verified" : "Chain Tampering Detected!",
+        ch.valid ? "success" : "error",
+        `${ch.checked_events} SHA-256 link(s) checked · ${ch.reason}`
+      );
+    } finally {
+      setVerifyingChain(false);
+    }
+  };
+
+  const unreadAlerts = blockedAlerts.filter((ev) => !readAlertIds.has(ev.event_id));
+
+  const markAllRead = () => {
+    setReadAlertIds(new Set(blockedAlerts.map((ev) => ev.event_id)));
+    notify("Alerts marked as read", "info", "All current blocked threat alerts cleared.");
+  };
 
   const handleAuthenticated = (auth: AuthResponse, remember = true) => {
     setStoredToken(auth.access_token, remember);
@@ -119,6 +192,7 @@ export const App: React.FC = () => {
       setUser(null);
       setSelectedTrace(null);
       setNotifOpen(false);
+      setChainPopoverOpen(false);
       notify("Signed out", "info", "Session Bearer token revoked server-side.");
     }
   };
@@ -163,7 +237,7 @@ export const App: React.FC = () => {
               setActiveNav(item.id);
               setMobileNavOpen(false);
             }}
-            className={`w-full h-9 px-3 rounded-lg text-xs font-medium flex items-center gap-2.5 transition-colors ${
+            className={`w-full h-9 px-3 rounded-lg text-xs font-medium flex items-center gap-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
               active
                 ? "bg-cyan-50 dark:bg-[#142234] text-cyan-700 dark:text-cyan-300 font-semibold"
                 : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-[#161F31] hover:text-slate-900 dark:hover:text-slate-100"
@@ -181,7 +255,6 @@ export const App: React.FC = () => {
     <div className="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex transition-colors duration-200">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 bg-white dark:bg-[#0E1422] border-r border-slate-200 dark:border-[#1F2937] sticky top-0 h-screen">
-        {/* Sidebar Brand */}
         <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-200 dark:border-[#1F2937]">
           <img
             src="/assets/logo.png"
@@ -196,13 +269,11 @@ export const App: React.FC = () => {
           </div>
         </div>
 
-        {/* Navigation Links */}
         <nav className="flex-1 px-3 py-3 overflow-y-auto space-y-2" aria-label="Primary navigation">
           {renderNavSection("Monitor")}
           {renderNavSection("Security Labs")}
         </nav>
 
-        {/* Sidebar Footer: Live Proxy Telemetry */}
         <div className="p-4 border-t border-slate-200 dark:border-[#1F2937] text-[11px] font-mono space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-slate-500">Proxy Engine</span>
@@ -280,82 +351,186 @@ export const App: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2.5">
-            {/* Live Proxy Status Pill */}
-            <div className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-slate-100 dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] text-[11px] font-mono">
-              <span
-                className={`w-2 h-2 rounded-full ${
-                  health?.status === "ok" ? "bg-emerald-500" : "bg-red-500"
-                }`}
-              />
-              <span className="text-slate-600 dark:text-slate-300">
-                {health?.status === "ok"
-                  ? `${health.algorithm.toUpperCase()} · ${health.audit_chain_valid ? "Chain OK" : "Tampered"}`
-                  : "Proxy Offline"}
-              </span>
-            </div>
-
-            {/* Real Security Notifications Popover */}
-            <div className="relative">
+            {/* Clickable ED25519 · Chain OK Cryptographic Popover */}
+            <div ref={chainRef} className="relative hidden md:block">
               <button
                 type="button"
-                onClick={() => setNotifOpen((v) => !v)}
-                className="relative h-9 w-9 rounded-lg bg-slate-100 dark:bg-[#111827] hover:bg-slate-200 dark:hover:bg-[#161F31] border border-slate-200 dark:border-[#1F2937] flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors"
-                aria-label="Security threat notifications"
+                onClick={() => {
+                  setChainPopoverOpen((v) => !v);
+                  setNotifOpen(false);
+                }}
+                aria-expanded={chainPopoverOpen}
+                className="inline-flex items-center gap-2 h-8 px-3 rounded-lg bg-slate-100 dark:bg-[#111827] hover:bg-slate-200/70 dark:hover:bg-[#161F31] border border-slate-200 dark:border-[#1F2937] hover:border-cyan-500/50 text-[11px] font-mono transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    health?.status === "ok" && chainInfo?.valid !== false
+                      ? "bg-emerald-500"
+                      : "bg-red-500"
+                  }`}
+                />
+                <span className="text-slate-700 dark:text-slate-200">
+                  {health?.status === "ok"
+                    ? `${health.algorithm.toUpperCase()} · ${chainInfo?.valid !== false ? "Chain OK" : "Tampered"}`
+                    : "Proxy Offline"}
+                </span>
+              </button>
+
+              {chainPopoverOpen && (
+                <div
+                  role="dialog"
+                  aria-label="Cryptographic chain verification details"
+                  className="absolute right-0 mt-2 w-80 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] shadow-2xl z-40 p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
+                      <Link2 className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                      Cryptographic Integrity
+                    </div>
+                    <span
+                      className={`text-[10px] font-mono px-2 py-0.5 rounded font-semibold ${
+                        chainInfo?.valid !== false
+                          ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                          : "bg-red-500/15 text-red-700 dark:text-red-400"
+                      }`}
+                    >
+                      {chainInfo?.valid !== false ? "VERIFIED" : "BROKEN"}
+                    </span>
+                  </div>
+
+                  <div className="space-y-2 text-[11px] font-mono">
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Signature Scheme</span>
+                      <span className="text-slate-900 dark:text-white inline-flex items-center gap-1">
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                        {(health?.algorithm || "ed25519").toUpperCase()} Active
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Verified Links</span>
+                      <span className="text-slate-900 dark:text-white">
+                        {chainInfo?.checked_events ?? 0} event(s)
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Last Checked</span>
+                      <span className="text-slate-700 dark:text-slate-300">
+                        {lastChainCheck || "Just now"}
+                      </span>
+                    </div>
+                    <div className="pt-2 border-t border-slate-100 dark:border-[#1A2333]">
+                      <div className="text-[10px] text-slate-500 mb-1">LATEST SHA-256 HEAD HASH</div>
+                      <div className="p-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-[10px] text-cyan-700 dark:text-cyan-300 break-all">
+                        {chainInfo?.head_hash || "0".repeat(64)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={verifyingChain}
+                    onClick={handleReverifyChain}
+                    className="w-full h-8 rounded-lg bg-slate-100 dark:bg-[#1A2333] hover:bg-slate-200 dark:hover:bg-[#243044] text-xs font-mono font-medium text-slate-800 dark:text-slate-200 inline-flex items-center justify-center gap-1.5 transition-colors"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${verifyingChain ? "animate-spin" : ""}`} />
+                    {verifyingChain ? "Verifying..." : "Re-Verify Chain Now"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Interactive Security Notifications Bell Popover */}
+            <div ref={notifRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setNotifOpen((v) => !v);
+                  setChainPopoverOpen(false);
+                }}
+                aria-expanded={notifOpen}
+                className="relative h-9 w-9 rounded-lg bg-slate-100 dark:bg-[#111827] hover:bg-slate-200 dark:hover:bg-[#161F31] border border-slate-200 dark:border-[#1F2937] flex items-center justify-center text-slate-600 dark:text-slate-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+                aria-label={`Security threat notifications (${unreadAlerts.length} unread)`}
               >
                 <Bell className="w-4 h-4" />
-                {blockedAlerts.length > 0 && (
+                {unreadAlerts.length > 0 && (
                   <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-mono font-bold flex items-center justify-center">
-                    {blockedAlerts.length}
+                    {unreadAlerts.length}
                   </span>
                 )}
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 mt-2 w-80 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] shadow-2xl z-40 overflow-hidden">
-                  <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1F2937] flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                      Blocked Threat Alerts
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
+                <div
+                  role="dialog"
+                  aria-label="Recent blocked threat alerts"
+                  className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] shadow-2xl z-40 overflow-hidden"
+                >
+                  <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1F2937] flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-white">
+                        Blocked Threat Alerts
+                      </span>
+                      {unreadAlerts.length > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-red-500/15 text-red-600 dark:text-red-400 text-[10px] font-mono font-semibold">
+                          {unreadAlerts.length} new
+                        </span>
+                      )}
+                    </div>
+                    {unreadAlerts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={markAllRead}
+                        className="text-[11px] font-medium text-cyan-700 dark:text-cyan-400 hover:underline inline-flex items-center gap-1"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        Mark all read
+                      </button>
+                    )}
                   </div>
+
                   {blockedAlerts.length === 0 ? (
-                    <div className="p-5 text-center text-xs text-slate-500">
+                    <div className="p-6 text-center text-xs text-slate-500">
                       No blocked threats recorded in this session.
                     </div>
                   ) : (
                     <div className="divide-y divide-slate-100 dark:divide-[#1A2333] max-h-72 overflow-y-auto">
-                      {blockedAlerts.map((ev) => (
-                        <button
-                          key={ev.event_id}
-                          type="button"
-                          onClick={async () => {
-                            setNotifOpen(false);
-                            try {
-                              const detail = await api.traceDetail(ev.trace_id);
-                              setSelectedTrace(detail);
-                            } catch {
-                              setActiveNav("audit");
-                            }
-                          }}
-                          className="w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-[#161F31] flex items-start gap-2.5"
-                        >
-                          <ShieldAlert className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-                          <div className="min-w-0 text-xs font-mono">
-                            <div className="text-slate-900 dark:text-white font-medium truncate">
-                              {ev.reason}
+                      {blockedAlerts.map((ev) => {
+                        const isUnread = !readAlertIds.has(ev.event_id);
+                        return (
+                          <button
+                            key={ev.event_id}
+                            type="button"
+                            onClick={async () => {
+                              setReadAlertIds((prev) => new Set(prev).add(ev.event_id));
+                              setNotifOpen(false);
+                              try {
+                                const detail = await api.traceDetail(ev.trace_id);
+                                setSelectedTrace(detail);
+                              } catch {
+                                setActiveNav("audit");
+                              }
+                            }}
+                            className={`w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-[#161F31] flex items-start justify-between gap-2.5 transition-colors ${
+                              isUnread ? "bg-red-50/40 dark:bg-red-500/5" : ""
+                            }`}
+                          >
+                            <div className="flex items-start gap-2.5 min-w-0">
+                              <ShieldAlert className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                              <div className="min-w-0 text-xs font-mono">
+                                <div className="text-slate-900 dark:text-white font-medium truncate">
+                                  {ev.reason}
+                                </div>
+                                <div className="text-[11px] text-slate-500 truncate">
+                                  {ev.requested_tool} → {ev.requested_resource || "default"}
+                                </div>
+                              </div>
                             </div>
-                            <div className="text-[11px] text-slate-500 truncate">
-                              {ev.requested_tool} → {ev.requested_resource || "default"}
-                            </div>
-                          </div>
-                        </button>
-                      ))}
+                            <span className="text-[10px] font-mono text-cyan-700 dark:text-cyan-400 shrink-0 mt-0.5">
+                              Inspect →
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
@@ -366,7 +541,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={toggleTheme}
-              className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-[#111827] hover:bg-slate-200 dark:hover:bg-[#161F31] border border-slate-200 dark:border-[#1F2937] flex items-center justify-center text-slate-600 dark:text-slate-200 transition-colors"
+              className="h-9 w-9 rounded-lg bg-slate-100 dark:bg-[#111827] hover:bg-slate-200 dark:hover:bg-[#161F31] border border-slate-200 dark:border-[#1F2937] flex items-center justify-center text-slate-600 dark:text-slate-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
               title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
               aria-label="Toggle light and dark theme"
             >
@@ -394,7 +569,7 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => setConfirmLogout(true)}
-              className="h-9 px-3 rounded-lg bg-slate-100 dark:bg-[#111827] hover:bg-red-50 dark:hover:bg-red-500/15 border border-slate-200 dark:border-[#1F2937] hover:border-red-300 dark:hover:border-red-500/40 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-300 inline-flex items-center gap-1.5 transition-colors"
+              className="h-9 px-3 rounded-lg bg-slate-100 dark:bg-[#111827] hover:bg-red-50 dark:hover:bg-red-500/15 border border-slate-200 dark:border-[#1F2937] hover:border-red-300 dark:hover:border-red-500/40 text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-red-700 dark:hover:text-red-300 inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Sign Out</span>

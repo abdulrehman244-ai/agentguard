@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect } from "react";
 import { X, ShieldCheck, ShieldAlert, KeyRound, Filter, Terminal } from "lucide-react";
 import { ExecutionResult } from "../api";
 
@@ -8,12 +8,29 @@ interface TraceDrawerProps {
 }
 
 export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
+  useEffect(() => {
+    if (!trace) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [trace, onClose]);
+
   if (!trace) return null;
 
   const isAllowed = trace.verdict === "ALLOWED";
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Trace and Capability Token Inspector"
+      className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="w-full max-w-2xl bg-slate-50 dark:bg-[#0E1422] border-l border-slate-200 dark:border-[#1F2937] h-full overflow-y-auto shadow-2xl flex flex-col">
         {/* Header */}
         <div className="sticky top-0 z-10 px-6 py-4 bg-white/95 dark:bg-[#111827]/95 backdrop-blur border-b border-slate-200 dark:border-[#1F2937] flex items-center justify-between">
