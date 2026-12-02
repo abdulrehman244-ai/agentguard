@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from agentguard import __version__
 from agentguard.proxy import AgentGuardProxy, ExecutionResult
@@ -59,6 +60,27 @@ app.include_router(auth_router)
 # Shared core proxy instance — all security enforcement lives inside agentguard/
 proxy = AgentGuardProxy()
 _trace_store: dict[str, ExecutionResult] = {}
+_issued_tokens: list[CapabilityToken] = []
+
+
+def _record_issued_token(tok: CapabilityToken) -> None:
+    """Track issued capability tokens in memory for Token Studio history & Agent Monitor."""
+    if not any(existing.token_id == tok.token_id for existing in _issued_tokens):
+        _issued_tokens.append(tok)
+        if len(_issued_tokens) > 200:
+            del _issued_tokens[:-200]
+
+
+def _token_live_status(tok: CapabilityToken) -> str:
+    if proxy.verifier.is_revoked(tok.token_id, tok.parent_token_id):
+        return "REVOKED"
+    now = datetime.now(UTC)
+    exp = tok.expires_at if tok.expires_at.tzinfo else tok.expires_at.replace(tzinfo=UTC)
+    if now >= exp:
+        return "EXPIRED"
+    if tok.steps_used >= tok.max_steps:
+        return "EXHAUSTED"
+    return "ACTIVE"
 
 
 class SimulateRequest(BaseModel):
@@ -166,6 +188,9 @@ def simulate(
     if preset is not None and not has_overrides and not req.expired:
         result = run_scenario(proxy, preset.id)
         _trace_store[result.trace_id] = result
+        if result.token_snapshot:
+            with suppress(ValidationError):
+                _record_issued_token(CapabilityToken.model_validate(result.token_snapshot))
         return result
 
     untrusted_input = (
@@ -233,7 +258,119 @@ def simulate(
         scenario_id=req.scenario_id,
     )
     _trace_store[result.trace_id] = result
+    if isinstance(token_to_use, CapabilityToken):
+        _record_issued_token(token_to_use)
     return result
+
+
+@app.get("/api/tokens")
+def list_tokens(
+    _user: UserProfile = Depends(require_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Return real issued capability tokens with live validity status (newest-first)."""
+    items = [
+        {
+            **tok.model_dump(mode="json"),
+            "status": _token_live_status(tok),
+        }
+        for tok in reversed(_issued_tokens)
+    ]
+    return {
+        "count": len(items),
+        "revoked_count": len(proxy.verifier.list_revoked()),
+        "tokens": items,
+    }
+
+
+@app.get("/api/agents")
+def list_agents(
+    _user: UserProfile = Depends(require_current_user),  # noqa: B008
+) -> dict[str, Any]:
+    """Derive live observed agent directory and agent-to-tool topology from real runtime state."""
+    agents_map: dict[str, dict[str, Any]] = {}
+
+    def _ensure_agent(agent_id: str) -> dict[str, Any]:
+        if agent_id not in agents_map:
+            agents_map[agent_id] = {
+                "agent_id": agent_id,
+                "status": "IDLE",
+                "assigned_tools": set(),
+                "resource_scopes": {},
+                "token_count": 0,
+                "active_tokens": 0,
+                "revoked_tokens": 0,
+                "total_calls": 0,
+                "allowed_calls": 0,
+                "blocked_calls": 0,
+                "last_seen": None,
+                "last_verdict": None,
+                "last_reason": None,
+                "recent_events": [],
+            }
+        return agents_map[agent_id]
+
+    for tok in _issued_tokens:
+        entry = _ensure_agent(tok.subject_agent)
+        entry["token_count"] += 1
+        st = _token_live_status(tok)
+        if st == "ACTIVE":
+            entry["active_tokens"] += 1
+        elif st == "REVOKED":
+            entry["revoked_tokens"] += 1
+        entry["assigned_tools"].update(tok.allowed_tools)
+        entry["resource_scopes"] = dict(tok.resource_scopes)
+        issued_iso = tok.issued_at.isoformat()
+        if entry["last_seen"] is None or issued_iso > entry["last_seen"]:
+            entry["last_seen"] = issued_iso
+
+    for ev in proxy.audit.list_events(limit=500):
+        entry = _ensure_agent(ev.subject_agent)
+        entry["total_calls"] += 1
+        if ev.verdict == "ALLOWED":
+            entry["allowed_calls"] += 1
+        else:
+            entry["blocked_calls"] += 1
+        ts_iso = ev.timestamp.isoformat()
+        if entry["last_seen"] is None or ts_iso >= entry["last_seen"]:
+            entry["last_seen"] = ts_iso
+            entry["last_verdict"] = ev.verdict
+            entry["last_reason"] = ev.reason
+        if len(entry["recent_events"]) < 5:
+            entry["recent_events"].append(
+                {
+                    "trace_id": ev.trace_id,
+                    "tool": ev.requested_tool,
+                    "resource": ev.requested_resource,
+                    "verdict": ev.verdict,
+                    "reason": ev.reason,
+                    "timestamp": ts_iso,
+                    "total_ms": ev.total_ms,
+                }
+            )
+
+    serialized_agents: list[dict[str, Any]] = []
+    for entry in agents_map.values():
+        if entry["active_tokens"] > 0:
+            status_label = "ACTIVE"
+        elif entry["revoked_tokens"] > 0:
+            status_label = "REVOKED"
+        else:
+            status_label = "IDLE"
+        serialized_agents.append(
+            {
+                **entry,
+                "status": status_label,
+                "assigned_tools": sorted(entry["assigned_tools"]),
+            }
+        )
+
+    serialized_agents.sort(key=lambda a: a["last_seen"] or "", reverse=True)
+    return {
+        "count": len(serialized_agents),
+        "active_count": sum(1 for a in serialized_agents if a["status"] == "ACTIVE"),
+        "registered_tools": proxy.tools.list_tools(),
+        "agents": serialized_agents,
+    }
 
 
 @app.post("/api/tokens/mint", response_model=CapabilityToken)
@@ -241,13 +378,15 @@ def mint_token(
     req: MintTokenRequest,
     _user: UserProfile = Depends(require_current_user),  # noqa: B008
 ) -> CapabilityToken:
-    return proxy.authority.mint(
+    tok = proxy.authority.mint(
         subject_agent=req.subject_agent,
         allowed_tools=req.allowed_tools,
         resource_scopes=req.resource_scopes,
         max_steps=req.max_steps,
         ttl_seconds=req.ttl_seconds,
     )
+    _record_issued_token(tok)
+    return tok
 
 
 @app.post("/api/tokens/attenuate", response_model=CapabilityToken)
@@ -256,7 +395,7 @@ def attenuate_token(
     _user: UserProfile = Depends(require_current_user),  # noqa: B008
 ) -> CapabilityToken:
     try:
-        return proxy.authority.attenuate(
+        child = proxy.authority.attenuate(
             req.parent_token,
             subject_agent=req.subject_agent,
             allowed_tools=req.allowed_tools,
@@ -264,6 +403,8 @@ def attenuate_token(
             max_steps=req.max_steps,
             ttl_seconds=req.ttl_seconds,
         )
+        _record_issued_token(child)
+        return child
     except PrivilegeEscalationError as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

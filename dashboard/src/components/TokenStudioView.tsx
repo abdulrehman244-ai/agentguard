@@ -1,56 +1,131 @@
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertOctagon,
+  Check,
   CheckCircle2,
+  Copy,
   GitBranch,
   KeyRound,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Wrench,
 } from "lucide-react";
-import { api, CapabilityToken, VerificationResult } from "../api";
+import { api, CapabilityToken, TokenHistoryItem, VerificationResult } from "../api";
+import { ConfirmDialog, EmptyState, InfoTooltip, ToastVariant } from "./ui";
 
-export const TokenStudioView: React.FC = () => {
+interface TokenStudioViewProps {
+  refreshSignal: number;
+  onDataMutated: () => void;
+  notify: (title: string, variant?: ToastVariant, description?: string) => void;
+}
+
+const ALL_TOOLS = ["read_ticket", "query_orders", "send_email"];
+const TTL_PRESETS = [60, 300, 900, 3600];
+
+export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
+  refreshSignal,
+  onDataMutated,
+  notify,
+}) => {
   const [rootToken, setRootToken] = useState<CapabilityToken | null>(null);
   const [childToken, setChildToken] = useState<CapabilityToken | null>(null);
+  const [history, setHistory] = useState<TokenHistoryItem[]>([]);
   const [verifyResult, setVerifyResult] = useState<VerificationResult | null>(null);
   const [childVerifyResult, setChildVerifyResult] = useState<VerificationResult | null>(null);
-  const [revokedNotice, setRevokedNotice] = useState<string | null>(null);
   const [escalationAlert, setEscalationAlert] = useState<string | null>(null);
-  const [tamperedPreview, setTamperedPreview] = useState<boolean>(false);
+  const [tamperedPreview, setTamperedPreview] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
 
-  // Root token mint configuration
+  // Builder state
   const [subjectAgent, setSubjectAgent] = useState("root-orchestrator");
+  const [selectedTools, setSelectedTools] = useState<string[]>([
+    "read_ticket",
+    "query_orders",
+    "send_email",
+  ]);
+  const [orderScopes, setOrderScopes] = useState("cust_1001, cust_2042");
+  const [emailScopes, setEmailScopes] = useState("*@company.com");
   const [maxSteps, setMaxSteps] = useState(5);
   const [ttlSeconds, setTtlSeconds] = useState(300);
 
-  // Child attenuation configuration
+  // Attenuation builder state
+  const [childAgent, setChildAgent] = useState("scoped-email-subagent");
   const [childTools, setChildTools] = useState("send_email");
   const [childEmailScope, setChildEmailScope] = useState("support@company.com");
   const [childMaxSteps, setChildMaxSteps] = useState(2);
   const [childTtl, setChildTtl] = useState(120);
 
+  const loadHistory = useCallback(async () => {
+    try {
+      const data = await api.tokens();
+      setHistory(data.tokens);
+    } catch {
+      // Ignore transient refresh failure
+    }
+  }, []);
+
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory, refreshSignal]);
+
+  const toggleBuilderTool = (tool: string) => {
+    setSelectedTools((prev) =>
+      prev.includes(tool) ? prev.filter((t) => t !== tool) : [...prev, tool]
+    );
+  };
+
+  const handleCopyToken = async (tok: CapabilityToken) => {
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(tok, null, 2));
+      setCopiedId(tok.token_id);
+      notify("Token copied to clipboard", "success", tok.token_id);
+      window.setTimeout(() => setCopiedId(null), 1800);
+    } catch {
+      notify("Clipboard unavailable", "warning", "Select and copy from the JSON panel.");
+    }
+  };
+
   const handleMintRoot = async () => {
+    if (selectedTools.length === 0) {
+      notify("Select at least one tool", "warning", "Capability tokens require an explicit allowlist.");
+      return;
+    }
     setLoading(true);
     setEscalationAlert(null);
     setVerifyResult(null);
     setChildVerifyResult(null);
-    setRevokedNotice(null);
     setChildToken(null);
     setTamperedPreview(false);
     try {
+      const scopes: Record<string, string[]> = {};
+      if (selectedTools.includes("query_orders") && orderScopes.trim()) {
+        scopes.query_orders = orderScopes
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      if (selectedTools.includes("send_email") && emailScopes.trim()) {
+        scopes.send_email = emailScopes
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
       const tok = await api.mintToken({
-        subject_agent: subjectAgent,
-        allowed_tools: ["read_ticket", "query_orders", "send_email"],
-        resource_scopes: {
-          query_orders: ["cust_1001", "cust_2042"],
-          send_email: ["*@company.com"],
-        },
+        subject_agent: subjectAgent.trim() || "root-orchestrator",
+        allowed_tools: selectedTools,
+        resource_scopes: scopes,
         max_steps: maxSteps,
         ttl_seconds: ttlSeconds,
       });
       setRootToken(tok);
+      onDataMutated();
+      await loadHistory();
+      notify("Root capability token minted", "success", `Ed25519 signed · ${tok.token_id}`);
+    } catch (err) {
+      notify("Minting failed", "error", err instanceof Error ? err.message : "Error");
     } finally {
       setLoading(false);
     }
@@ -59,13 +134,25 @@ export const TokenStudioView: React.FC = () => {
   const handleVerifyClean = async () => {
     if (!rootToken) return;
     setTamperedPreview(false);
+    const tool = rootToken.allowed_tools[0] || "read_ticket";
+    const resource =
+      tool === "send_email"
+        ? "support@company.com"
+        : tool === "query_orders"
+          ? "cust_1001"
+          : "TKT-101";
     const res = await api.verifyToken({
       token: rootToken as unknown as Record<string, unknown>,
-      requested_tool: "send_email",
-      requested_resource: "support@company.com",
+      requested_tool: tool,
+      requested_resource: resource,
       consume_step: false,
     });
     setVerifyResult(res);
+    notify(
+      res.allowed ? "Signature & Policy Verified" : `Verification Blocked: ${res.reason}`,
+      res.allowed ? "success" : "warning",
+      `${res.latency_ms.toFixed(3)} ms`
+    );
   };
 
   const handleTamperTest = async () => {
@@ -81,50 +168,47 @@ export const TokenStudioView: React.FC = () => {
       consume_step: false,
     });
     setVerifyResult(res);
+    notify("Tampered token rejected", "warning", `Fail-closed reason: ${res.reason}`);
   };
 
-  const handleRevokeRoot = async () => {
-    if (!rootToken) return;
-    const res = await api.revokeToken(rootToken.token_id);
-    setRevokedNotice(
-      `Kill-Switch Activated: ${res.token_id} and all derived child tokens are now REVOKED.`
-    );
-    const rootCheck = await api.verifyToken({
-      token: rootToken as unknown as Record<string, unknown>,
-      requested_tool: "send_email",
-      requested_resource: "support@company.com",
-      consume_step: false,
-    });
-    setVerifyResult(rootCheck);
-    if (childToken) {
-      const childCheck = await api.verifyToken({
-        token: childToken as unknown as Record<string, unknown>,
-        requested_tool: childToken.allowed_tools[0] || "send_email",
-        requested_resource: "support@company.com",
-        consume_step: false,
-      });
-      setChildVerifyResult(childCheck);
+  const executeRevoke = async (tokenId: string) => {
+    setPendingRevokeId(null);
+    try {
+      const res = await api.revokeToken(tokenId);
+      onDataMutated();
+      await loadHistory();
+      notify(
+        "Token Kill-Switch Activated",
+        "warning",
+        `${res.token_id} and all attenuated children are now revoked.`
+      );
+      if (rootToken && rootToken.token_id === tokenId) {
+        const rootCheck = await api.verifyToken({
+          token: rootToken as unknown as Record<string, unknown>,
+          requested_tool: rootToken.allowed_tools[0] || "read_ticket",
+          requested_resource: "support@company.com",
+          consume_step: false,
+        });
+        setVerifyResult(rootCheck);
+      }
+      if (childToken && (childToken.token_id === tokenId || childToken.parent_token_id === tokenId)) {
+        const childCheck = await api.verifyToken({
+          token: childToken as unknown as Record<string, unknown>,
+          requested_tool: childToken.allowed_tools[0] || "send_email",
+          requested_resource: "support@company.com",
+          consume_step: false,
+        });
+        setChildVerifyResult(childCheck);
+      }
+    } catch (err) {
+      notify("Revocation failed", "error", err instanceof Error ? err.message : "Error");
     }
-  };
-
-  const handleVerifyChild = async () => {
-    if (!childToken) return;
-    const tool = childToken.allowed_tools[0] || "send_email";
-    const resource =
-      childToken.resource_scopes[tool]?.[0] ||
-      (tool === "send_email" ? "support@company.com" : "cust_1001");
-    const res = await api.verifyToken({
-      token: childToken as unknown as Record<string, unknown>,
-      requested_tool: tool,
-      requested_resource: resource,
-      consume_step: false,
-    });
-    setChildVerifyResult(res);
   };
 
   const handleAttenuate = async (forceEscalation: boolean) => {
     if (!rootToken) return;
     setEscalationAlert(null);
+    setChildVerifyResult(null);
     setLoading(true);
     try {
       const requestedTools = forceEscalation
@@ -148,178 +232,305 @@ export const TokenStudioView: React.FC = () => {
 
       const derived = await api.attenuateToken({
         parent_token: rootToken,
-        subject_agent: forceEscalation ? "rogue-subagent" : "scoped-email-subagent",
+        subject_agent: forceEscalation ? "rogue-subagent" : childAgent.trim() || "child-agent",
         allowed_tools: requestedTools,
         resource_scopes: scopes,
         max_steps: forceEscalation ? rootToken.max_steps + 5 : childMaxSteps,
         ttl_seconds: forceEscalation ? ttlSeconds + 600 : childTtl,
       });
       setChildToken(derived);
+      onDataMutated();
+      await loadHistory();
+      notify("Child token attenuated", "success", `${rootToken.token_id} → ${derived.token_id}`);
     } catch (err) {
+      const detail =
+        err instanceof Error ? err.message : "PrivilegeEscalationError: Attenuation blocked.";
       setChildToken(null);
-      setEscalationAlert(
-        err instanceof Error ? err.message : "PrivilegeEscalationError: Attenuation blocked."
-      );
+      setEscalationAlert(detail);
+      notify("Privilege Escalation Blocked (403)", "warning", detail);
     } finally {
       setLoading(false);
     }
   };
 
+  const handleVerifyChild = async () => {
+    if (!childToken) return;
+    const tool = childToken.allowed_tools[0] || "send_email";
+    const resource =
+      childToken.resource_scopes[tool]?.[0] ||
+      (tool === "send_email" ? "support@company.com" : "cust_1001");
+    const res = await api.verifyToken({
+      token: childToken as unknown as Record<string, unknown>,
+      requested_tool: tool,
+      requested_resource: resource,
+      consume_step: false,
+    });
+    setChildVerifyResult(res);
+  };
+
+  const rootLiveItem = rootToken ? history.find((h) => h.token_id === rootToken.token_id) : null;
+
+  const statusBadge = (status: TokenHistoryItem["status"]) => {
+    if (status === "ACTIVE")
+      return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30";
+    if (status === "REVOKED")
+      return "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30";
+    return "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30";
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+          Token Studio
+        </h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+          Mint Ed25519 capability tokens, enforce monotonic parent-to-child attenuation, test
+          signature tampering, and trigger cascading revocation.
+        </p>
+      </div>
+
+      {/* Main Two-Column Workbench */}
       <div className="grid lg:grid-cols-2 gap-6">
-        {/* Panel 1: Root Token Minter & Signature Tamper Tester */}
-        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-5 space-y-4 shadow-sm dark:shadow-none">
+        {/* 1. Root Capability Builder & Inspector */}
+        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6 space-y-5">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <KeyRound className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            <div className="flex items-center gap-2.5">
+              <KeyRound className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
               <div>
-                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                  1. Root Token Minter & Tamper Lab
-                </h3>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white inline-flex items-center">
+                  Capability Token Minter
+                  <InfoTooltip
+                    label="Capability token info"
+                    text="Ed25519 asymmetric signatures bind subject_agent, allowed_tools, resource_scopes, max_steps, and expires_at."
+                  />
+                </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Mint Ed25519 capability tokens and test cryptographic signature integrity
+                  Configure least-privilege tool allowlists and expiration TTL
                 </p>
+              </div>
+            </div>
+            {rootLiveItem && (
+              <span
+                className={`px-2 py-0.5 rounded border text-[11px] font-mono font-semibold ${statusBadge(
+                  rootLiveItem.status
+                )}`}
+              >
+                {rootLiveItem.status}
+              </span>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            {/* Tool Permissions */}
+            <div>
+              <div className="text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-2">
+                Available Tool Permissions
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {ALL_TOOLS.map((tool) => {
+                  const active = selectedTools.includes(tool);
+                  return (
+                    <button
+                      key={tool}
+                      type="button"
+                      onClick={() => toggleBuilderTool(tool)}
+                      className={`h-8 px-3 rounded-lg text-xs font-mono border transition-colors ${
+                        active
+                          ? "bg-emerald-50 dark:bg-emerald-500/15 border-emerald-300 dark:border-emerald-500/40 text-emerald-800 dark:text-emerald-300"
+                          : "bg-slate-50 dark:bg-[#0B0F19] border-slate-200 dark:border-[#243044] text-slate-500 hover:text-slate-900 dark:hover:text-slate-200"
+                      }`}
+                    >
+                      {active ? "✓ " : "+ "}
+                      {tool}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                  Subject Agent
+                </label>
+                <input
+                  type="text"
+                  value={subjectAgent}
+                  onChange={(e) => setSubjectAgent(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                  Max Steps Budget
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={50}
+                  value={maxSteps}
+                  onChange={(e) => setMaxSteps(Number(e.target.value))}
+                  className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                  query_orders Scope
+                </label>
+                <input
+                  type="text"
+                  value={orderScopes}
+                  onChange={(e) => setOrderScopes(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-cyan-800 dark:text-cyan-300 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                  send_email Scope
+                </label>
+                <input
+                  type="text"
+                  value={emailScopes}
+                  onChange={(e) => setEmailScopes(e.target.value)}
+                  className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-cyan-800 dark:text-cyan-300 focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+            </div>
+
+            {/* TTL Expiration Selector */}
+            <div>
+              <div className="text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1.5">
+                Expiration TTL (seconds)
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {TTL_PRESETS.map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => setTtlSeconds(sec)}
+                    className={`h-8 px-3 rounded-lg text-xs font-mono border transition-colors ${
+                      ttlSeconds === sec
+                        ? "bg-cyan-600 dark:bg-cyan-500 border-cyan-600 dark:border-cyan-500 text-white dark:text-[#0B0F19] font-semibold"
+                        : "bg-slate-50 dark:bg-[#0B0F19] border-slate-200 dark:border-[#243044] text-slate-600 dark:text-slate-400"
+                    }`}
+                  >
+                    {sec < 3600 ? `${sec}s` : "1h"}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
-                Subject Agent
-              </label>
-              <input
-                type="text"
-                value={subjectAgent}
-                onChange={(e) => setSubjectAgent(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
-                Max Steps
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={maxSteps}
-                onChange={(e) => setMaxSteps(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
-                TTL (sec)
-              </label>
-              <input
-                type="number"
-                min={10}
-                max={3600}
-                value={ttlSeconds}
-                onChange={(e) => setTtlSeconds(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2 pt-1">
             <button
               type="button"
               disabled={loading}
               onClick={handleMintRoot}
-              className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 dark:bg-emerald-500 dark:hover:bg-emerald-400 text-white dark:text-[#0B0F19] font-semibold text-xs transition"
+              className="h-9 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-[#0B0F19] font-semibold text-xs transition-colors"
             >
-              Mint Fresh Root Token
+              Mint Ed25519 Token
             </button>
             <button
               type="button"
               disabled={!rootToken}
               onClick={handleVerifyClean}
-              className="px-3.5 py-2 rounded-xl bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-[#161F31] border border-cyan-300 dark:border-cyan-500/40 text-cyan-700 dark:text-cyan-300 font-mono text-xs transition disabled:opacity-40"
+              className="h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] hover:bg-slate-100 dark:hover:bg-[#161F31] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-700 dark:text-slate-200 disabled:opacity-40"
             >
-              Verify Valid Token
+              Verify Valid
             </button>
             <button
               type="button"
               disabled={!rootToken}
               onClick={handleTamperTest}
-              className="px-3.5 py-2 rounded-xl bg-red-50 dark:bg-red-500/15 hover:bg-red-100 dark:hover:bg-red-500/25 border border-red-200 dark:border-red-500/40 text-red-700 dark:text-red-300 font-mono text-xs flex items-center gap-1.5 transition disabled:opacity-40"
+              className="h-9 px-3 rounded-lg bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 font-mono text-xs inline-flex items-center gap-1.5 disabled:opacity-40"
             >
               <Wrench className="w-3.5 h-3.5" />
-              Tamper Payload (+admin_shell)
+              Tamper (+admin_shell)
             </button>
             <button
               type="button"
               disabled={!rootToken}
-              onClick={handleRevokeRoot}
-              className="px-3.5 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 font-mono text-xs flex items-center gap-1.5 transition disabled:opacity-40"
+              onClick={() => rootToken && setPendingRevokeId(rootToken.token_id)}
+              className="h-9 px-3 rounded-lg bg-amber-50 dark:bg-amber-500/10 hover:bg-amber-100 dark:hover:bg-amber-500/20 border border-amber-300 dark:border-amber-500/35 text-amber-800 dark:text-amber-300 font-mono text-xs inline-flex items-center gap-1.5 disabled:opacity-40"
             >
               <AlertOctagon className="w-3.5 h-3.5" />
-              Revoke Token (Kill Switch)
+              Kill-Switch Revoke
             </button>
           </div>
 
-          {revokedNotice && (
-            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/35 text-xs font-mono text-amber-900 dark:text-amber-300">
-              {revokedNotice}
-            </div>
-          )}
-
           {verifyResult && (
             <div
-              className={`p-3.5 rounded-xl border text-xs font-mono flex items-center justify-between ${
+              className={`p-3 rounded-lg border text-xs font-mono flex items-center justify-between ${
                 verifyResult.allowed
-                  ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/35 text-emerald-800 dark:text-emerald-300"
+                  ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
                   : "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/35 text-red-800 dark:text-red-300"
               }`}
             >
-              <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-2">
                 {verifyResult.allowed ? (
-                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <ShieldCheck className="w-4 h-4" />
                 ) : (
-                  <ShieldAlert className="w-4 h-4 shrink-0" />
+                  <ShieldAlert className="w-4 h-4" />
                 )}
-                <span>
-                  {tamperedPreview ? "TAMPER TEST → " : "VERIFY → "}
-                  <strong>{verifyResult.allowed ? "ALLOWED" : "BLOCKED"}</strong> (
-                  {verifyResult.reason})
-                </span>
-              </div>
+                {tamperedPreview ? "TAMPER → " : "VERIFY → "}
+                <strong>{verifyResult.allowed ? "ALLOWED" : "BLOCKED"}</strong> ({verifyResult.reason})
+              </span>
               <span>{verifyResult.latency_ms.toFixed(3)} ms</span>
             </div>
           )}
 
           {rootToken ? (
-            <pre className="p-3.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] font-mono text-[11px] text-emerald-900 dark:text-emerald-200 overflow-x-auto max-h-80">
-              {JSON.stringify(
-                tamperedPreview
-                  ? { ...rootToken, allowed_tools: [...rootToken.allowed_tools, "admin_shell"] }
-                  : rootToken,
-                null,
-                2
-              )}
-            </pre>
-          ) : (
-            <div className="p-8 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-dashed border-slate-300 dark:border-[#1F2937] text-center text-xs text-slate-500">
-              Click <strong>Mint Fresh Root Token</strong> to generate a live Ed25519 capability
-              token.
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => handleCopyToken(rootToken)}
+                className="absolute top-2.5 right-2.5 h-7 px-2.5 rounded-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#243044] text-[11px] font-mono text-slate-600 dark:text-slate-300 hover:border-cyan-500 inline-flex items-center gap-1"
+              >
+                {copiedId === rootToken.token_id ? (
+                  <>
+                    <Check className="w-3 h-3 text-emerald-500" /> Copied
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" /> Copy JSON
+                  </>
+                )}
+              </button>
+              <pre className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] font-mono text-[11px] text-emerald-900 dark:text-emerald-200 overflow-x-auto max-h-64">
+                {JSON.stringify(
+                  tamperedPreview
+                    ? { ...rootToken, allowed_tools: [...rootToken.allowed_tools, "admin_shell"] }
+                    : rootToken,
+                  null,
+                  2
+                )}
+              </pre>
             </div>
+          ) : (
+            <EmptyState
+              icon={<KeyRound className="w-5 h-5" />}
+              title="No active root token"
+              description="Configure tool permissions above and click 'Mint Ed25519 Token' to generate a signed capability token."
+            />
           )}
         </div>
 
-        {/* Panel 2: Monotonic Attenuation Lab */}
-        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-5 space-y-4 shadow-sm dark:shadow-none">
-          <div className="flex items-center gap-2">
-            <GitBranch className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
+        {/* 2. Monotonic Attenuation Lab */}
+        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6 space-y-5">
+          <div className="flex items-center gap-2.5">
+            <GitBranch className="w-5 h-5 text-teal-600 dark:text-teal-400" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                2. Monotonic Attenuation Lab (Parent → Child)
-              </h3>
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-white inline-flex items-center">
+                Monotonic Attenuation Lab
+                <InfoTooltip
+                  label="Attenuation info"
+                  text="Delegated child tokens can only narrow parent tools, resource scopes, step budgets, and TTL. Any widening raises PrivilegeEscalationError (HTTP 403)."
+                />
+              </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Sub-agents may ONLY narrow scopes, tools, steps, and TTL — widening raises{" "}
-                <code className="text-red-700 dark:text-red-300">PrivilegeEscalationError</code>
+                Derive least-privilege sub-agent tokens from the active root token
               </p>
             </div>
           </div>
@@ -327,126 +538,253 @@ export const TokenStudioView: React.FC = () => {
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
-                Child Allowed Tools
+                Child Agent ID
+              </label>
+              <input
+                type="text"
+                value={childAgent}
+                onChange={(e) => setChildAgent(e.target.value)}
+                className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white"
+              />
+            </div>
+            <div>
+              <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                Child Tools Subset
               </label>
               <input
                 type="text"
                 value={childTools}
                 onChange={(e) => setChildTools(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white"
               />
             </div>
             <div>
               <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
-                Child Email Scope
+                Narrowed Email Scope
               </label>
               <input
                 type="text"
                 value={childEmailScope}
                 onChange={(e) => setChildEmailScope(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white"
+                className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white"
               />
             </div>
-            <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
-                Child Max Steps
-              </label>
-              <input
-                type="number"
-                value={childMaxSteps}
-                onChange={(e) => setChildMaxSteps(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
-                Child TTL (sec)
-              </label>
-              <input
-                type="number"
-                value={childTtl}
-                onChange={(e) => setChildTtl(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-900 dark:text-white"
-              />
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                  Steps
+                </label>
+                <input
+                  type="number"
+                  value={childMaxSteps}
+                  onChange={(e) => setChildMaxSteps(Number(e.target.value))}
+                  className="w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400 mb-1">
+                  TTL (s)
+                </label>
+                <input
+                  type="number"
+                  value={childTtl}
+                  onChange={(e) => setChildTtl(Number(e.target.value))}
+                  className="w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2.5">
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
               disabled={!rootToken || loading}
               onClick={() => handleAttenuate(false)}
-              className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-[#0B0F19] font-semibold text-xs transition disabled:opacity-40"
+              className="h-9 px-4 rounded-lg bg-teal-600 hover:bg-teal-500 dark:bg-teal-500 dark:hover:bg-teal-400 text-white dark:text-[#0B0F19] font-semibold text-xs transition-colors disabled:opacity-40"
             >
-              Attenuate Narrow Child Token
+              Attenuate Narrow Child
             </button>
             <button
               type="button"
               disabled={!rootToken || loading}
               onClick={() => handleAttenuate(true)}
-              className="px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-500/15 hover:bg-amber-100 dark:hover:bg-amber-500/25 border border-amber-300 dark:border-amber-500/40 text-amber-800 dark:text-amber-300 font-mono text-xs transition disabled:opacity-40"
+              className="h-9 px-3.5 rounded-lg bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 font-mono text-xs transition-colors disabled:opacity-40"
             >
-              Attempt Escalation (+admin_shell / +TTL)
+              Test Privilege Escalation (403)
             </button>
           </div>
 
           {escalationAlert && (
-            <div className="p-4 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/40 text-red-800 dark:text-red-200 text-xs space-y-1">
-              <div className="flex items-center gap-2 font-mono font-semibold text-red-700 dark:text-red-400">
+            <div className="p-3.5 rounded-lg bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/35 text-xs space-y-1">
+              <div className="font-mono font-semibold text-red-700 dark:text-red-400 flex items-center gap-1.5">
                 <AlertOctagon className="w-4 h-4" />
                 HTTP 403 — PrivilegeEscalationError
               </div>
-              <p className="font-mono text-red-700 dark:text-red-300">{escalationAlert}</p>
+              <div className="font-mono text-red-700 dark:text-red-300">{escalationAlert}</div>
             </div>
           )}
 
           {childToken ? (
-            <div className="space-y-2">
-              <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs font-mono text-emerald-800 dark:text-emerald-300 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>
-                    Lineage verified: {rootToken?.token_id} → {childToken.token_id}
-                  </span>
+            <div className="space-y-2.5">
+              <div className="p-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/30 text-xs font-mono text-emerald-800 dark:text-emerald-300 flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5">
+                  <CheckCircle2 className="w-4 h-4" />
+                  {rootToken?.token_id} → {childToken.token_id}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleVerifyChild}
+                    className="h-7 px-2.5 rounded bg-white dark:bg-[#0B0F19] border border-emerald-300 dark:border-emerald-500/40 text-[11px]"
+                  >
+                    Verify Child
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyToken(childToken)}
+                    className="h-7 px-2.5 rounded bg-white dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-[11px] text-slate-600 dark:text-slate-300"
+                  >
+                    Copy
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleVerifyChild}
-                  className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#0B0F19] border border-emerald-300 dark:border-emerald-500/40 text-[11px] font-mono text-emerald-700 dark:text-emerald-300 hover:opacity-90"
-                >
-                  Verify Child
-                </button>
               </div>
               {childVerifyResult && (
                 <div
-                  className={`p-2.5 rounded-xl border text-xs font-mono flex items-center justify-between ${
+                  className={`p-2.5 rounded-lg border text-xs font-mono flex items-center justify-between ${
                     childVerifyResult.allowed
                       ? "bg-emerald-50 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300"
                       : "bg-red-50 dark:bg-red-500/10 border-red-200 dark:border-red-500/35 text-red-800 dark:text-red-300"
                   }`}
                 >
                   <span>
-                    CHILD CHECK →{" "}
-                    <strong>{childVerifyResult.allowed ? "ALLOWED" : "BLOCKED"}</strong> (
+                    CHILD VERIFY → <strong>{childVerifyResult.allowed ? "ALLOWED" : "BLOCKED"}</strong> (
                     {childVerifyResult.reason})
                   </span>
                   <span>{childVerifyResult.latency_ms.toFixed(3)} ms</span>
                 </div>
               )}
-              <pre className="p-3.5 rounded-xl bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] font-mono text-[11px] text-cyan-900 dark:text-cyan-200 overflow-x-auto max-h-72">
+              <pre className="p-3.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] font-mono text-[11px] text-cyan-900 dark:text-cyan-200 overflow-x-auto max-h-60">
                 {JSON.stringify(childToken, null, 2)}
               </pre>
             </div>
           ) : (
             !escalationAlert && (
-              <div className="p-8 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-dashed border-slate-300 dark:border-[#1F2937] text-center text-xs text-slate-500">
-                Mint a root token first, then attenuate a scoped child token or attempt an illegal
-                escalation.
-              </div>
+              <EmptyState
+                icon={<GitBranch className="w-5 h-5" />}
+                title="Ready for monotonic delegation"
+                description="Mint a root token first, then narrow its permissions for a sub-agent or attempt an illegal privilege escalation."
+              />
             )
           )}
         </div>
       </div>
+
+      {/* Real Issued Token History Table */}
+      <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#1F2937] flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Issued Capability Token Ledger ({history.length})
+            </h2>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Live history of real tokens minted by Token Studio and Attack Playground
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadHistory}
+            className="h-8 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-600 dark:text-slate-300 inline-flex items-center gap-1.5"
+          >
+            <RefreshCw className="w-3.5 h-3.5" /> Refresh
+          </button>
+        </div>
+
+        {history.length === 0 ? (
+          <div className="p-6">
+            <EmptyState
+              icon={<KeyRound className="w-5 h-5" />}
+              title="No capability tokens issued yet"
+              description="Mint a token above or run an Attack Playground simulation to inspect live token history and revocation status."
+            />
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 dark:bg-[#0E1422] border-b border-slate-200 dark:border-[#1F2937] text-[11px] font-mono uppercase text-slate-500">
+                  <th className="py-3 px-4">Token &amp; Lineage</th>
+                  <th className="py-3 px-4">Subject Agent</th>
+                  <th className="py-3 px-4">Allowed Tools</th>
+                  <th className="py-3 px-4">Steps</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-[#1A2333] text-xs font-mono">
+                {history.slice(0, 20).map((tok) => (
+                  <tr key={tok.token_id} className="hover:bg-slate-50 dark:hover:bg-[#161F31]">
+                    <td className="py-3 px-4">
+                      <div className="text-cyan-700 dark:text-cyan-400">{tok.token_id}</div>
+                      {tok.parent_token_id && (
+                        <div className="text-[10px] text-slate-500">
+                          parent: {tok.parent_token_id}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-slate-900 dark:text-white">{tok.subject_agent}</td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                      {tok.allowed_tools.join(", ")}
+                    </td>
+                    <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
+                      {tok.steps_used}/{tok.max_steps}
+                    </td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${statusBadge(
+                          tok.status
+                        )}`}
+                      >
+                        {tok.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleCopyToken(tok)}
+                          className="h-7 px-2 rounded bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-[11px] text-slate-600 dark:text-slate-300 hover:border-cyan-500"
+                        >
+                          {copiedId === tok.token_id ? "Copied" : "Copy"}
+                        </button>
+                        {tok.status !== "REVOKED" && (
+                          <button
+                            type="button"
+                            onClick={() => setPendingRevokeId(tok.token_id)}
+                            className="h-7 px-2 rounded bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 text-[11px] text-red-700 dark:text-red-300"
+                          >
+                            Revoke
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Confirmation Dialog for Destructive Kill-Switch Revocation */}
+      <ConfirmDialog
+        open={pendingRevokeId !== null}
+        title="Activate Token Kill-Switch?"
+        description={`Revoking ${pendingRevokeId} immediately invalidates this token and cascades revocation to all derived child tokens. Subsequent verification checks will fail closed with TOKEN_REVOKED.`}
+        confirmLabel="Revoke Token"
+        destructive
+        onCancel={() => setPendingRevokeId(null)}
+        onConfirm={() => pendingRevokeId && executeRevoke(pendingRevokeId)}
+      />
     </div>
   );
 };

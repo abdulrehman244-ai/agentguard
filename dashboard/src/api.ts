@@ -150,6 +150,52 @@ export interface AuditChainVerification {
   reason: string;
 }
 
+export interface HealthStatus {
+  status: string;
+  version: string;
+  algorithm: string;
+  registered_tools: string[];
+  audit_chain_valid: boolean;
+}
+
+export interface TokenHistoryItem extends CapabilityToken {
+  status: "ACTIVE" | "EXPIRED" | "REVOKED" | "EXHAUSTED";
+}
+
+export interface AgentRecentEvent {
+  trace_id: string;
+  tool: string;
+  resource: string | null;
+  verdict: "ALLOWED" | "BLOCKED";
+  reason: string;
+  timestamp: string;
+  total_ms: number;
+}
+
+export interface ObservedAgent {
+  agent_id: string;
+  status: "ACTIVE" | "IDLE" | "REVOKED";
+  assigned_tools: string[];
+  resource_scopes: Record<string, string[]>;
+  token_count: number;
+  active_tokens: number;
+  revoked_tokens: number;
+  total_calls: number;
+  allowed_calls: number;
+  blocked_calls: number;
+  last_seen: string | null;
+  last_verdict: "ALLOWED" | "BLOCKED" | null;
+  last_reason: string | null;
+  recent_events: AgentRecentEvent[];
+}
+
+export interface AgentsResponse {
+  count: number;
+  active_count: number;
+  registered_tools: string[];
+  agents: ObservedAgent[];
+}
+
 export interface RevokeTokenResponse {
   revoked: boolean;
   token_id: string;
@@ -282,7 +328,14 @@ export const api = {
       method: "POST",
     }),
 
+  health: () => request<HealthStatus>("/health"),
+
   presets: () => request<{ presets: ScenarioPreset[] }>("/api/presets"),
+
+  tokens: () =>
+    request<{ count: number; revoked_count: number; tokens: TokenHistoryItem[] }>("/api/tokens"),
+
+  agents: () => request<AgentsResponse>("/api/agents"),
 
   simulate: (payload: Record<string, unknown>) =>
     request<ExecutionResult>("/api/simulate", {

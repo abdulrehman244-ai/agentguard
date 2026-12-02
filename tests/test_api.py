@@ -229,3 +229,14 @@ def test_token_studio_mint_attenuate_tamper_and_verify() -> None:
     assert verify_res.status_code == 200
     assert verify_res.json()["allowed"] is False
     assert verify_res.json()["reason"] == "INVALID_SIGNATURE"
+
+    # Real issued token history & observed agent monitor endpoints
+    tokens_list = client.get("/api/tokens", headers=headers)
+    assert tokens_list.status_code == 200
+    assert tokens_list.json()["count"] >= 2
+
+    agents_list = client.get("/api/agents", headers=headers)
+    assert agents_list.status_code == 200
+    agent_ids = {a["agent_id"] for a in agents_list.json()["agents"]}
+    assert "orchestrator" in agent_ids
+    assert "narrow-email-worker" in agent_ids

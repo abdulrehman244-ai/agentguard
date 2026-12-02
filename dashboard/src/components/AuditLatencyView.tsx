@@ -1,10 +1,14 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Activity,
+  ChevronDown,
+  ChevronRight,
   Download,
+  Eye,
   Gauge,
   Link2,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
 } from "lucide-react";
@@ -15,71 +19,132 @@ import {
   ExecutionResult,
   MetricsSummary,
 } from "../api";
+import { EmptyState, InfoTooltip, ToastVariant } from "./ui";
 
 interface AuditLatencyViewProps {
   refreshSignal: number;
   onTraceSelect: (trace: ExecutionResult) => void;
+  notify: (title: string, variant?: ToastVariant, description?: string) => void;
 }
 
 export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
   refreshSignal,
   onTraceSelect,
+  notify,
 }) => {
   const [metrics, setMetrics] = useState<MetricsSummary | null>(null);
   const [chainStatus, setChainStatus] = useState<AuditChainVerification | null>(null);
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [verdictFilter, setVerdictFilter] = useState<string>("ALL");
   const [toolFilter, setToolFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [expandedEventId, setExpandedEventId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const loadData = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [m, a, c] = await Promise.all([
-        api.metrics(),
-        api.audit({ verdict: verdictFilter, tool: toolFilter }),
-        api.verifyAuditChain(),
-      ]);
-      setMetrics(m);
-      setEvents(a.events);
-      setChainStatus(c);
-    } finally {
-      setLoading(false);
-    }
-  }, [verdictFilter, toolFilter]);
+  const loadData = useCallback(
+    async (showVerifyToast = false) => {
+      setLoading(true);
+      try {
+        const [m, a, c] = await Promise.all([
+          api.metrics(),
+          api.audit({ verdict: verdictFilter, tool: toolFilter }),
+          api.verifyAuditChain(),
+        ]);
+        setMetrics(m);
+        setEvents(a.events);
+        setChainStatus(c);
+        if (showVerifyToast) {
+          notify(
+            c.valid ? "SHA-256 Hash Chain Verified" : "Audit Chain Integrity Failure!",
+            c.valid ? "success" : "error",
+            `${c.checked_events} link(s) verified · ${c.reason}`
+          );
+        }
+      } catch (err) {
+        notify(
+          "Failed to refresh audit analytics",
+          "error",
+          err instanceof Error ? err.message : "Backend error"
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [verdictFilter, toolFilter, notify]
+  );
 
   useEffect(() => {
-    loadData();
+    loadData(false);
   }, [loadData, refreshSignal]);
 
+  const filteredEvents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return events;
+    return events.filter(
+      (ev) =>
+        ev.trace_id.toLowerCase().includes(q) ||
+        ev.subject_agent.toLowerCase().includes(q) ||
+        ev.requested_tool.toLowerCase().includes(q) ||
+        (ev.requested_resource || "").toLowerCase().includes(q) ||
+        ev.reason.toLowerCase().includes(q) ||
+        (ev.token_id || "").toLowerCase().includes(q)
+    );
+  }, [events, searchQuery]);
+
   const handleExportJsonl = async () => {
-    const jsonl = await api.exportAuditJsonl();
-    const blob = new Blob([jsonl], { type: "application/x-ndjson" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `agentguard-audit-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.jsonl`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const jsonl = await api.exportAuditJsonl();
+      const blob = new Blob([jsonl], { type: "application/x-ndjson" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `agentguard-audit-${new Date().toISOString().slice(0, 19).replace(/:/g, "-")}.jsonl`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify("Audit ledger exported", "success", "Downloaded append-only JSONL log.");
+    } catch {
+      notify("Export failed", "error", "Could not export audit JSONL.");
+    }
   };
 
-  const handleRowClick = async (traceId: string) => {
+  const handleOpenTrace = async (traceId: string) => {
     try {
       const detail = await api.traceDetail(traceId);
       onTraceSelect(detail);
     } catch {
-      // Trace detail may not be cached if event came from another session
+      notify("Trace details unavailable", "warning", "Run a fresh simulation to inspect full trace.");
     }
   };
 
-  const chartEvents = events.slice(0, 8);
+  const chartEvents = filteredEvents.slice(0, 10);
   const maxTotalMs = Math.max(0.1, ...chartEvents.map((e) => e.total_ms));
 
   return (
-    <div className="space-y-6">
-      {/* SHA-256 Tamper-Evident Hash-Chain Integrity Banner */}
+    <div className="space-y-8">
+      {/* Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-white">
+            Audit &amp; Latency Analytics
+          </h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            Tamper-evident SHA-256 hash-chained event ledger with search, filtering, and
+            sub-millisecond stage overhead telemetry.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleExportJsonl}
+          className="h-9 px-3.5 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] hover:border-cyan-500/50 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+        >
+          <Download className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+          Export JSONL
+        </button>
+      </div>
+
+      {/* SHA-256 Hash-Chain Integrity Bar */}
       <div
-        className={`p-4 rounded-2xl border flex flex-wrap items-center justify-between gap-3 ${
+        className={`p-4 rounded-xl border flex flex-wrap items-center justify-between gap-3 ${
           chainStatus?.valid !== false
             ? "bg-emerald-50/70 dark:bg-emerald-500/10 border-emerald-200 dark:border-emerald-500/30"
             : "bg-red-50 dark:bg-red-500/10 border-red-300 dark:border-red-500/40"
@@ -87,130 +152,123 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
       >
         <div className="flex items-center gap-3">
           <Link2
-            className={`w-5 h-5 ${
+            className={`w-5 h-5 shrink-0 ${
               chainStatus?.valid !== false
                 ? "text-emerald-600 dark:text-emerald-400"
                 : "text-red-600 dark:text-red-400"
             }`}
           />
           <div>
-            <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-              <span>
-                SHA-256 AUDIT HASH CHAIN:{" "}
-                {chainStatus?.valid !== false ? "INTACT (NON-REPUDIATION VERIFIED)" : "TAMPERED"}
+            <div className="text-xs font-mono font-semibold text-slate-900 dark:text-white flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center">
+                SHA-256 AUDIT CHAIN:{" "}
+                {chainStatus?.valid !== false ? "INTACT" : "TAMPERED"}
+                <InfoTooltip
+                  label="Hash chain info"
+                  text="Every audit event stores prev_hash and event_hash = SHA-256(prev_hash || canonical_event). Any historical edit breaks verification."
+                />
               </span>
               <span className="px-2 py-0.5 rounded bg-white/80 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-[10px] text-cyan-700 dark:text-cyan-400">
-                {chainStatus?.checked_events ?? 0} link(s) verified
+                {chainStatus?.checked_events ?? 0} verified link(s)
               </span>
             </div>
             <div className="text-[11px] font-mono text-slate-600 dark:text-slate-400 mt-0.5">
-              Head Digest:{" "}
-              <code className="text-slate-800 dark:text-slate-200">
-                {(chainStatus?.head_hash || "0".repeat(64)).slice(0, 28)}...
-              </code>
+              Head Digest: {(chainStatus?.head_hash || "0".repeat(64)).slice(0, 32)}…
             </div>
           </div>
         </div>
         <button
           type="button"
-          onClick={loadData}
-          className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] hover:border-cyan-500/50 text-xs font-mono text-slate-800 dark:text-slate-200 transition"
+          onClick={() => loadData(true)}
+          className="h-8 px-3 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] hover:border-cyan-500/50 text-xs font-mono text-slate-700 dark:text-slate-200"
         >
-          Re-Verify Hash Chain
+          Re-Verify Chain
         </button>
       </div>
 
-      {/* Top KPI Cards */}
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
-            <span>TOTAL SIMULATIONS</span>
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Total Events</span>
             <Activity className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
           </div>
-          <div className="text-2xl font-bold text-slate-900 dark:text-white mt-2 font-mono">
+          <div className="text-2xl font-semibold font-mono text-slate-900 dark:text-white mt-2">
             {metrics?.total_runs ?? 0}
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+          <div className="text-[11px] text-slate-500 mt-1">
             {metrics?.allowed_count ?? 0} allowed · {metrics?.injections_detected ?? 0} injections
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
-            <span>ATTACKS BLOCKED</span>
+        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Blocked Requests</span>
             <ShieldAlert className="w-4 h-4 text-red-600 dark:text-red-400" />
           </div>
-          <div className="text-2xl font-bold text-red-600 dark:text-red-400 mt-2 font-mono">
+          <div className="text-2xl font-semibold font-mono text-red-600 dark:text-red-400 mt-2">
             {metrics?.blocked_count ?? 0}
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Block rate:{" "}
-            <span className="text-slate-900 dark:text-white font-mono">
-              {metrics?.block_rate ?? 0}%
-            </span>
+          <div className="text-[11px] text-slate-500 mt-1">
+            {metrics?.block_rate ?? 0}% block rate · {metrics?.dlp_blocks ?? 0} DLP blocks
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
-            <span>AVG TOKEN VERIFY</span>
+        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>Avg Token Verify</span>
             <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
           </div>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-2 font-mono">
+          <div className="text-2xl font-semibold font-mono text-emerald-600 dark:text-emerald-400 mt-2">
             {(metrics?.avg_token_verify_ms ?? 0).toFixed(3)} ms
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Avg quarantine:{" "}
-            <span className="text-cyan-700 dark:text-cyan-300 font-mono">
-              {(metrics?.avg_quarantine_ms ?? 0).toFixed(3)} ms
-            </span>
+          <div className="text-[11px] text-slate-500 mt-1">
+            Avg quarantine: {(metrics?.avg_quarantine_ms ?? 0).toFixed(3)} ms
           </div>
         </div>
 
-        <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-4 shadow-sm dark:shadow-none">
-          <div className="flex items-center justify-between text-xs font-mono text-slate-500 dark:text-slate-400">
-            <span>P95 PROXY OVERHEAD</span>
+        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-4">
+          <div className="flex items-center justify-between text-xs text-slate-500">
+            <span>p95 Proxy Overhead</span>
             <Gauge className="w-4 h-4 text-amber-600 dark:text-amber-400" />
           </div>
-          <div className="text-2xl font-bold text-amber-600 dark:text-amber-300 mt-2 font-mono">
+          <div className="text-2xl font-semibold font-mono text-amber-600 dark:text-amber-300 mt-2">
             {(metrics?.p95_overhead_ms ?? 0).toFixed(3)} ms
           </div>
-          <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Quarantine + Ed25519 signature check
-          </div>
+          <div className="text-[11px] text-slate-500 mt-1">Quarantine + Ed25519 verification</div>
         </div>
       </div>
 
       {/* Stacked Latency Breakdown Chart */}
-      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl p-5 shadow-sm dark:shadow-none">
+      <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Per-Stage Latency Breakdown (Recent Traces)
-            </h3>
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Per-Stage Latency Breakdown
+            </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Stacked comparison of Quarantine Parser vs. Ed25519 Token Verification vs. Tool
-              Execution
+              Stacked comparison of Quarantine Parser, Ed25519 Verification, and Tool Execution
             </p>
           </div>
-          <div className="flex items-center gap-4 text-[11px] font-mono text-slate-600 dark:text-slate-300">
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500 dark:bg-cyan-400" /> Quarantine
+          <div className="flex items-center gap-4 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-cyan-500" /> Quarantine
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 dark:bg-emerald-400" /> Token
-              Verify
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500" /> Token Verify
             </span>
-            <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 dark:bg-amber-400" /> Tool Exec
+            <span className="inline-flex items-center gap-1.5">
+              <span className="w-2.5 h-2.5 rounded-sm bg-amber-400" /> Tool Exec
             </span>
           </div>
         </div>
 
         {chartEvents.length === 0 ? (
-          <div className="py-8 text-center text-xs text-slate-500 font-mono">
-            Run simulations in the Attack Playground to populate live latency telemetry.
-          </div>
+          <EmptyState
+            icon={<Gauge className="w-5 h-5" />}
+            title="No latency samples yet"
+            description="Execute simulations in Attack Playground to populate live per-stage latency bars."
+          />
         ) : (
           <div className="space-y-2.5">
             {chartEvents.map((ev) => {
@@ -223,7 +281,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                   key={ev.event_id}
                   className="grid grid-cols-12 items-center gap-3 text-xs font-mono"
                 >
-                  <div className="col-span-3 truncate text-slate-700 dark:text-slate-300">
+                  <div className="col-span-4 sm:col-span-3 truncate text-slate-700 dark:text-slate-300">
                     <span
                       className={
                         ev.verdict === "ALLOWED"
@@ -235,26 +293,26 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                     </span>{" "}
                     {ev.trace_id}
                   </div>
-                  <div className="col-span-7 bg-slate-100 dark:bg-[#0B0F19] h-5 rounded-md overflow-hidden border border-slate-200 dark:border-[#1F2937] flex">
+                  <div className="col-span-6 sm:col-span-7 bg-slate-100 dark:bg-[#0B0F19] h-4 rounded overflow-hidden border border-slate-200 dark:border-[#1F2937] flex">
                     <div
                       style={{ width: `${Math.min(100, qPct)}%` }}
-                      className="bg-cyan-500/85 h-full"
+                      className="bg-cyan-500 h-full"
                       title={`Quarantine: ${ev.quarantine_ms.toFixed(3)} ms`}
                     />
                     <div
                       style={{ width: `${Math.min(100, vPct)}%` }}
-                      className="bg-emerald-500/85 h-full"
+                      className="bg-emerald-500 h-full"
                       title={`Token Verify: ${ev.token_verify_ms.toFixed(3)} ms`}
                     />
                     {tPct > 0 && (
                       <div
                         style={{ width: `${Math.min(100, tPct)}%` }}
-                        className="bg-amber-400/90 h-full"
+                        className="bg-amber-400 h-full"
                         title={`Tool Exec: ${ev.tool_exec_ms.toFixed(3)} ms`}
                       />
                     )}
                   </div>
-                  <div className="col-span-2 text-right text-slate-600 dark:text-slate-400">
+                  <div className="col-span-2 text-right text-slate-500">
                     {ev.total_ms.toFixed(3)} ms
                   </div>
                 </div>
@@ -264,22 +322,25 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
         )}
       </div>
 
-      {/* Filterable Audit Lineage Table */}
-      <div className="bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] rounded-2xl overflow-hidden shadow-sm dark:shadow-none">
+      {/* Searchable, Filterable, Expandable Audit Table */}
+      <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-[#1F2937] flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-              Append-Only Audit Lineage Log
-            </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Click any row to open the decoded capability token & quarantine diff drawer
-            </p>
+          <div className="relative flex-1 min-w-[220px] max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search trace ID, agent, tool, resource, or reason..."
+              className="w-full h-9 pl-9 pr-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500"
+            />
           </div>
+
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={verdictFilter}
               onChange={(e) => setVerdictFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-800 dark:text-slate-200"
+              className="h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-800 dark:text-slate-200"
             >
               <option value="ALL">All Verdicts</option>
               <option value="ALLOWED">ALLOWED</option>
@@ -288,7 +349,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
             <select
               value={toolFilter}
               onChange={(e) => setToolFilter(e.target.value)}
-              className="px-3 py-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-xs font-mono text-slate-800 dark:text-slate-200"
+              className="h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-800 dark:text-slate-200"
             >
               <option value="ALL">All Tools</option>
               <option value="read_ticket">read_ticket</option>
@@ -297,19 +358,11 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
             </select>
             <button
               type="button"
-              onClick={loadData}
-              className="p-1.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
-              aria-label="Refresh audit log"
+              onClick={() => loadData(false)}
+              className="h-9 w-9 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              aria-label="Refresh audit events"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-            </button>
-            <button
-              type="button"
-              onClick={handleExportJsonl}
-              className="px-3 py-1.5 rounded-lg bg-cyan-50 dark:bg-cyan-500/15 hover:bg-cyan-100 dark:hover:bg-cyan-500/25 border border-cyan-300 dark:border-cyan-500/40 text-cyan-800 dark:text-cyan-300 text-xs font-mono flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export JSONL
             </button>
           </div>
         </div>
@@ -317,63 +370,120 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 dark:bg-[#0E1422] border-b border-slate-200 dark:border-[#1F2937] text-[11px] font-mono uppercase text-slate-500 dark:text-slate-400">
-                <th className="py-3 px-4">Trace / Token</th>
-                <th className="py-3 px-4">Tool & Resource</th>
+              <tr className="bg-slate-50 dark:bg-[#0E1422] border-b border-slate-200 dark:border-[#1F2937] text-[11px] font-mono uppercase text-slate-500">
+                <th className="py-3 px-4 w-8" />
+                <th className="py-3 px-4">Trace &amp; Agent</th>
+                <th className="py-3 px-4">Tool &amp; Resource</th>
                 <th className="py-3 px-4">Verdict</th>
                 <th className="py-3 px-4">Reason</th>
                 <th className="py-3 px-4 text-right">Overhead</th>
+                <th className="py-3 px-4 text-right">Inspect</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-[#1F2937] text-xs font-mono">
-              {events.length === 0 ? (
+            <tbody className="divide-y divide-slate-100 dark:divide-[#1A2333] text-xs font-mono">
+              {filteredEvents.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-500">
-                    No audit events match the active filter.
+                  <td colSpan={7} className="py-10 text-center text-slate-500">
+                    No audit events match your search or filter criteria.
                   </td>
                 </tr>
               ) : (
-                events.map((ev) => (
-                  <tr
-                    key={ev.event_id}
-                    onClick={() => handleRowClick(ev.trace_id)}
-                    className="hover:bg-slate-50 dark:hover:bg-[#161F31] cursor-pointer transition"
-                  >
-                    <td className="py-3 px-4">
-                      <div className="text-cyan-700 dark:text-cyan-300">{ev.trace_id}</div>
-                      <div className="text-[11px] text-slate-500">
-                        {ev.token_id || "no-token"}
-                        {ev.parent_token_id ? ` ← ${ev.parent_token_id}` : ""}
-                      </div>
-                      {ev.event_hash && (
-                        <div className="text-[10px] text-slate-400 dark:text-slate-500">
-                          sha256:{ev.event_hash.slice(0, 14)}…
-                        </div>
+                filteredEvents.map((ev) => {
+                  const isOpen = expandedEventId === ev.event_id;
+                  return (
+                    <React.Fragment key={ev.event_id}>
+                      <tr className="hover:bg-slate-50 dark:hover:bg-[#161F31] transition-colors">
+                        <td className="py-3 px-4">
+                          <button
+                            type="button"
+                            onClick={() => setExpandedEventId(isOpen ? null : ev.event_id)}
+                            className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                            aria-label="Expand audit details"
+                          >
+                            {isOpen ? (
+                              <ChevronDown className="w-4 h-4" />
+                            ) : (
+                              <ChevronRight className="w-4 h-4" />
+                            )}
+                          </button>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="text-cyan-700 dark:text-cyan-400">{ev.trace_id}</div>
+                          <div className="text-[11px] text-slate-500">{ev.subject_agent}</div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <div className="text-slate-900 dark:text-white">{ev.requested_tool}</div>
+                          <div className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                            {ev.requested_resource || "—"}
+                          </div>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
+                              ev.verdict === "ALLOWED"
+                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                                : "bg-red-500/15 text-red-700 dark:text-red-400"
+                            }`}
+                          >
+                            {ev.verdict}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ev.reason}</td>
+                        <td className="py-3 px-4 text-right text-slate-600 dark:text-slate-400">
+                          {(ev.quarantine_ms + ev.token_verify_ms).toFixed(3)} ms
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenTrace(ev.trace_id)}
+                            className="h-7 px-2.5 rounded bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] hover:border-cyan-500 text-[11px] text-cyan-700 dark:text-cyan-400 inline-flex items-center gap-1"
+                          >
+                            <Eye className="w-3 h-3" /> Trace
+                          </button>
+                        </td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="bg-slate-50/70 dark:bg-[#0B0F19]/70">
+                          <td colSpan={7} className="px-6 py-4 text-[11px] space-y-2">
+                            <div className="grid sm:grid-cols-3 gap-3">
+                              <div>
+                                <span className="text-slate-500">token_id:</span>{" "}
+                                <span className="text-slate-800 dark:text-slate-200">
+                                  {ev.token_id || "none"}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500">parent_token_id:</span>{" "}
+                                <span className="text-slate-800 dark:text-slate-200">
+                                  {ev.parent_token_id || "root"}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-slate-500">timestamp:</span>{" "}
+                                <span className="text-slate-800 dark:text-slate-200">
+                                  {ev.timestamp}
+                                </span>
+                              </div>
+                            </div>
+                            {ev.stripped_segments.length > 0 && (
+                              <div className="text-amber-700 dark:text-amber-300">
+                                Stripped Injections: {ev.stripped_segments.join(" | ")}
+                              </div>
+                            )}
+                            {ev.dlp_findings.length > 0 && (
+                              <div className="text-red-700 dark:text-red-300">
+                                DLP Findings: {ev.dlp_findings.join(", ")}
+                              </div>
+                            )}
+                            <div className="text-slate-500 break-all">
+                              sha256:{ev.event_hash} (prev: {ev.prev_hash.slice(0, 18)}…)
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="text-slate-900 dark:text-white">{ev.requested_tool}</div>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {ev.requested_resource || "—"}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
-                          ev.verdict === "ALLOWED"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
-                            : "bg-red-500/15 text-red-700 dark:text-red-400 border border-red-500/30"
-                        }`}
-                      >
-                        {ev.verdict}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ev.reason}</td>
-                    <td className="py-3 px-4 text-right text-slate-700 dark:text-slate-300">
-                      {(ev.quarantine_ms + ev.token_verify_ms).toFixed(3)} ms
-                    </td>
-                  </tr>
-                ))
+                    </React.Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>
