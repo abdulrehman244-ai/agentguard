@@ -4,7 +4,7 @@ import uuid
 
 from fastapi.testclient import TestClient
 
-from api.auth import auth_service
+from api.auth import DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD, auth_service
 from api.main import app, proxy
 
 client = TestClient(app)
@@ -47,12 +47,20 @@ def test_health_and_presets_endpoints() -> None:
 def test_auth_requires_account_creation_then_allows_login_and_me() -> None:
     auth_service.reset()
 
-    # No seeded demo account exists — uncreated accounts cannot log in
-    no_demo = client.post(
+    # Seeded sandbox demo account signs in cleanly
+    demo_login = client.post(
         "/api/auth/login",
-        json={"email": "admin@agentguard.dev", "password": "guard-demo-2026"},
+        json={"email": DEMO_ADMIN_EMAIL, "password": DEMO_ADMIN_PASSWORD},
     )
-    assert no_demo.status_code == 401
+    assert demo_login.status_code == 200
+    assert demo_login.json()["user"]["role"] == "Security Architect"
+
+    # Unregistered email cannot sign in
+    unregistered = client.post(
+        "/api/auth/login",
+        json={"email": "nobody@agentguard.dev", "password": "wrong-password"},
+    )
+    assert unregistered.status_code == 401
 
     # Create new account succeeds and returns signed Bearer token
     signup_res = client.post(

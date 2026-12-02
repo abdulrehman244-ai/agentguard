@@ -4,7 +4,7 @@ Security Invariants:
 - Passwords are NEVER stored in plaintext (`hashlib.scrypt` with per-user CSPRNG salt).
 - Brute-force protection: 5 failed logins in 60s triggers HTTP 429 lockout with Retry-After.
 - Session tokens carry a unique `jti`, are HMAC-SHA256 signed, and are revoked on logout.
-- Users must create an account via `/api/auth/signup` before signing in (no demo account).
+- Pre-seeded sandbox demo admin (`admin@agentguard.dev` / `guard-demo-2026`) + full signup flow.
 """
 
 from __future__ import annotations
@@ -26,6 +26,11 @@ from pydantic import BaseModel, ConfigDict, Field
 _SESSION_TTL_SECONDS = 12 * 3600
 _MAX_FAILED_LOGINS = 5
 _LOCKOUT_WINDOW_SECONDS = 60
+
+DEMO_ADMIN_EMAIL = "admin@agentguard.dev"
+DEMO_ADMIN_PASSWORD = "guard-demo-2026"  # noqa: S105
+DEMO_ADMIN_NAME = "Alex Vance"
+DEMO_ADMIN_ROLE = "Security Architect"
 
 
 class UserProfile(BaseModel):
@@ -111,6 +116,18 @@ class AuthService:
         self._users_by_email: dict[str, _StoredUser] = {}
         self._failed_attempts: dict[str, list[float]] = {}
         self._revoked_jtis: set[str] = set()
+        self._seed_demo_admin()
+
+    def _seed_demo_admin(self) -> None:
+        salt = secrets.token_bytes(16)
+        self._users_by_email[DEMO_ADMIN_EMAIL.lower()] = _StoredUser(
+            id="usr_demo_admin",
+            name=DEMO_ADMIN_NAME,
+            email=DEMO_ADMIN_EMAIL,
+            role=DEMO_ADMIN_ROLE,
+            salt_hex=salt.hex(),
+            password_hash_hex=_hash_password(DEMO_ADMIN_PASSWORD, salt),
+        )
 
     def _prune_and_check_lockout(self, email: str) -> None:
         now = time.time()
@@ -269,6 +286,7 @@ class AuthService:
         self._users_by_email.clear()
         self._failed_attempts.clear()
         self._revoked_jtis.clear()
+        self._seed_demo_admin()
 
 
 auth_service = AuthService()
