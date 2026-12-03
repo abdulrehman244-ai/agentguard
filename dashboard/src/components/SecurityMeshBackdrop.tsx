@@ -173,50 +173,116 @@ function drawSecurityNode(
 }
 
 export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ theme }) => {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const baseCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const revealCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const themeRef = useRef<ThemeMode>(theme);
   themeRef.current = theme;
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const baseCanvas = baseCanvasRef.current;
+    const revealCanvas = revealCanvasRef.current;
+    if (!baseCanvas || !revealCanvas) return;
+    const baseCtx = baseCanvas.getContext("2d");
+    const ctx = revealCanvas.getContext("2d");
+    if (!baseCtx || !ctx) return;
 
     const prefersReducedMotion =
       typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
+    const CELL = 56;
+    const SPOTLIGHT_RADIUS = 235;
+
     let width = window.innerWidth;
     let height = window.innerHeight;
     let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const drawStaticBase = () => {
+      const isDark = themeRef.current === "dark";
+      baseCtx.clearRect(0, 0, width, height);
+
+      // Subtle, dark moody ambient vignette at top
+      const topGlow = baseCtx.createRadialGradient(
+        width * 0.5,
+        -80,
+        20,
+        width * 0.5,
+        height * 0.2,
+        Math.max(width * 0.5, 480)
+      );
+      if (isDark) {
+        topGlow.addColorStop(0, "rgba(34, 211, 238, 0.032)");
+        topGlow.addColorStop(0.55, "rgba(20, 184, 166, 0.012)");
+        topGlow.addColorStop(1, "rgba(11, 15, 25, 0)");
+      } else {
+        topGlow.addColorStop(0, "rgba(8, 145, 178, 0.045)");
+        topGlow.addColorStop(0.55, "rgba(13, 148, 136, 0.015)");
+        topGlow.addColorStop(1, "rgba(248, 250, 252, 0)");
+      }
+      baseCtx.fillStyle = topGlow;
+      baseCtx.fillRect(0, 0, width, height);
+
+      // Faint, softly blurred idle architectural grid
+      const cols = Math.ceil(width / CELL) + 1;
+      const rows = Math.ceil(height / CELL) + 1;
+
+      baseCtx.save();
+      baseCtx.lineWidth = 1;
+      baseCtx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.032)" : "rgba(100, 116, 139, 0.055)";
+      baseCtx.beginPath();
+      for (let c = 0; c <= cols; c++) {
+        const gx = c * CELL + 0.5;
+        baseCtx.moveTo(gx, 0);
+        baseCtx.lineTo(gx, height);
+      }
+      for (let r = 0; r <= rows; r++) {
+        const gy = r * CELL + 0.5;
+        baseCtx.moveTo(0, gy);
+        baseCtx.lineTo(width, gy);
+      }
+      baseCtx.stroke();
+      baseCtx.restore();
+    };
 
     const resize = () => {
       width = window.innerWidth;
       height = window.innerHeight;
       dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = `${width}px`;
-      canvas.style.height = `${height}px`;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      for (const [el, context] of [
+        [baseCanvas, baseCtx],
+        [revealCanvas, ctx],
+      ] as const) {
+        el.width = Math.floor(width * dpr);
+        el.height = Math.floor(height * dpr);
+        el.style.width = `${width}px`;
+        el.style.height = `${height}px`;
+        context.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      drawStaticBase();
     };
 
     resize();
 
-    // Cursor spotlight state (smoothed via lerp, zero React re-renders)
+    // Hover-only cursor spotlight state (starts hidden at rest, fades cleanly in/out)
     const pointer = {
-      targetX: width * 0.5,
-      targetY: height * 0.38,
-      x: width * 0.5,
-      y: height * 0.38,
+      targetX: -999,
+      targetY: -999,
+      x: -999,
+      y: -999,
       active: false,
+      hasMoved: false,
       strength: 0,
     };
 
     const onMouseMove = (e: MouseEvent) => {
       pointer.targetX = e.clientX;
       pointer.targetY = e.clientY;
+      if (!pointer.hasMoved) {
+        pointer.x = e.clientX;
+        pointer.y = e.clientY;
+        pointer.hasMoved = true;
+      }
       pointer.active = true;
     };
 
@@ -227,183 +293,144 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
     window.addEventListener("resize", resize);
     window.addEventListener("mousemove", onMouseMove, { passive: true });
     document.addEventListener("mouseleave", onMouseLeave);
+    window.addEventListener("blur", onMouseLeave);
 
-    const CELL = 56;
-    const SPOTLIGHT_RADIUS = 285;
+    let lastTheme = themeRef.current;
     let rafId = 0;
 
     const renderFrame = (timeMs: number) => {
       const isDark = themeRef.current === "dark";
+      if (lastTheme !== themeRef.current) {
+        lastTheme = themeRef.current;
+        drawStaticBase();
+      }
+
       const t = timeMs * 0.001;
 
-      // Smoothly interpolate spotlight coordinates & intensity
       if (!prefersReducedMotion) {
-        if (!pointer.active) {
-          // Gentle ambient breathing focal point before cursor interacts
-          pointer.targetX = width * 0.5 + Math.cos(t * 0.25) * 90;
-          pointer.targetY = height * 0.36 + Math.sin(t * 0.2) * 45;
-        }
-        pointer.x += (pointer.targetX - pointer.x) * 0.11;
-        pointer.y += (pointer.targetY - pointer.y) * 0.11;
-        const targetStrength = pointer.active ? 1 : 0.32;
-        pointer.strength += (targetStrength - pointer.strength) * 0.06;
+        pointer.x += (pointer.targetX - pointer.x) * 0.14;
+        pointer.y += (pointer.targetY - pointer.y) * 0.14;
+        const targetStrength = pointer.active ? 1 : 0;
+        pointer.strength += (targetStrength - pointer.strength) * 0.08;
       } else {
-        pointer.strength = 0.25;
+        pointer.x = pointer.targetX;
+        pointer.y = pointer.targetY;
+        pointer.strength = pointer.active ? 0.85 : 0;
       }
 
       ctx.clearRect(0, 0, width, height);
 
-      // Soft ambient top glow + cursor radial spotlight
-      const topGlow = ctx.createRadialGradient(
-        width * 0.5,
-        -60,
-        20,
-        width * 0.5,
-        height * 0.22,
-        Math.max(width * 0.55, 520)
-      );
-      if (isDark) {
-        topGlow.addColorStop(0, "rgba(34, 211, 238, 0.08)");
-        topGlow.addColorStop(0.55, "rgba(20, 184, 166, 0.03)");
-        topGlow.addColorStop(1, "rgba(11, 15, 25, 0)");
-      } else {
-        topGlow.addColorStop(0, "rgba(8, 145, 178, 0.07)");
-        topGlow.addColorStop(0.55, "rgba(13, 148, 136, 0.025)");
-        topGlow.addColorStop(1, "rgba(248, 250, 252, 0)");
-      }
-      ctx.fillStyle = topGlow;
-      ctx.fillRect(0, 0, width, height);
+      // Keep locks & glyphs hidden at rest; only draw crisp hover layer when cursor is active
+      if (pointer.strength > 0.01 && pointer.hasMoved) {
+        const cols = Math.ceil(width / CELL) + 1;
+        const rows = Math.ceil(height / CELL) + 1;
 
-      if (pointer.strength > 0.01) {
+        // Moody, understated cursor glow
         const cursorGlow = ctx.createRadialGradient(
           pointer.x,
           pointer.y,
           0,
           pointer.x,
           pointer.y,
-          SPOTLIGHT_RADIUS * 1.15
+          SPOTLIGHT_RADIUS * 1.05
         );
-        const peak = (isDark ? 0.095 : 0.08) * pointer.strength;
-        cursorGlow.addColorStop(0, `rgba(34, 211, 238, ${peak.toFixed(4)})`);
-        cursorGlow.addColorStop(0.45, `rgba(20, 184, 166, ${(peak * 0.45).toFixed(4)})`);
+        const peakGlow = (isDark ? 0.055 : 0.065) * pointer.strength;
+        cursorGlow.addColorStop(0, `rgba(34, 211, 238, ${peakGlow.toFixed(4)})`);
+        cursorGlow.addColorStop(0.5, `rgba(20, 184, 166, ${(peakGlow * 0.35).toFixed(4)})`);
         cursorGlow.addColorStop(1, "rgba(34, 211, 238, 0)");
         ctx.fillStyle = cursorGlow;
-        ctx.fillRect(0, 0, width, height);
-      }
+        ctx.fillRect(
+          pointer.x - SPOTLIGHT_RADIUS * 1.1,
+          pointer.y - SPOTLIGHT_RADIUS * 1.1,
+          SPOTLIGHT_RADIUS * 2.2,
+          SPOTLIGHT_RADIUS * 2.2
+        );
 
-      const cols = Math.ceil(width / CELL) + 1;
-      const rows = Math.ceil(height / CELL) + 1;
+        const minCol = Math.max(0, Math.floor((pointer.x - SPOTLIGHT_RADIUS) / CELL));
+        const maxCol = Math.min(cols, Math.ceil((pointer.x + SPOTLIGHT_RADIUS) / CELL));
+        const minRow = Math.max(0, Math.floor((pointer.y - SPOTLIGHT_RADIUS) / CELL));
+        const maxRow = Math.min(rows, Math.ceil((pointer.y + SPOTLIGHT_RADIUS) / CELL));
 
-      // 1. Subtle Base Architectural Grid
-      ctx.save();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = isDark ? "rgba(148, 163, 184, 0.045)" : "rgba(100, 116, 139, 0.065)";
-      ctx.beginPath();
-      for (let c = 0; c <= cols; c++) {
-        const gx = c * CELL + 0.5;
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, height);
-      }
-      for (let r = 0; r <= rows; r++) {
-        const gy = r * CELL + 0.5;
-        ctx.moveTo(0, gy);
-        ctx.lineTo(width, gy);
-      }
-      ctx.stroke();
-      ctx.restore();
+        const baseCyan = isDark ? "34, 211, 238" : "8, 145, 178";
+        const baseTeal = isDark ? "45, 212, 191" : "13, 148, 136";
 
-      // 2. Cursor-Illuminated Grid Intersections & Mesh Segments
-      const minCol = Math.max(0, Math.floor((pointer.x - SPOTLIGHT_RADIUS) / CELL));
-      const maxCol = Math.min(cols, Math.ceil((pointer.x + SPOTLIGHT_RADIUS) / CELL));
-      const minRow = Math.max(0, Math.floor((pointer.y - SPOTLIGHT_RADIUS) / CELL));
-      const maxRow = Math.min(rows, Math.ceil((pointer.y + SPOTLIGHT_RADIUS) / CELL));
+        // 1. Sharp Cursor-Proximity Grid Intersections & Subtle Block Borders
+        for (let c = minCol; c <= maxCol; c++) {
+          for (let r = minRow; r <= maxRow; r++) {
+            const ix = c * CELL;
+            const iy = r * CELL;
+            const dist = Math.hypot(ix - pointer.x, iy - pointer.y);
+            if (dist > SPOTLIGHT_RADIUS) continue;
 
-      const baseCyan = isDark ? "34, 211, 238" : "8, 145, 178";
-      const baseTeal = isDark ? "45, 212, 191" : "13, 148, 136";
+            const falloff = Math.pow(1 - dist / SPOTLIGHT_RADIUS, 2.0) * pointer.strength;
+            if (falloff < 0.02) continue;
 
-      for (let c = minCol; c <= maxCol; c++) {
-        for (let r = minRow; r <= maxRow; r++) {
-          const ix = c * CELL;
-          const iy = r * CELL;
-          const dist = Math.hypot(ix - pointer.x, iy - pointer.y);
-          if (dist > SPOTLIGHT_RADIUS) continue;
+            const segAlpha = falloff * (isDark ? 0.16 : 0.18);
+            ctx.strokeStyle = `rgba(${baseCyan}, ${segAlpha.toFixed(3)})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(ix - 10, iy + 0.5);
+            ctx.lineTo(ix + 10, iy + 0.5);
+            ctx.moveTo(ix + 0.5, iy - 10);
+            ctx.lineTo(ix + 0.5, iy + 10);
+            ctx.stroke();
 
-          const falloff = Math.pow(1 - dist / SPOTLIGHT_RADIUS, 1.85) * pointer.strength;
-          if (falloff < 0.02) continue;
-
-          // Illuminated local grid segments extending from intersection
-          const segAlpha = falloff * (isDark ? 0.22 : 0.2);
-          ctx.strokeStyle = `rgba(${baseCyan}, ${segAlpha.toFixed(3)})`;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(ix - 9, iy + 0.5);
-          ctx.lineTo(ix + 9, iy + 0.5);
-          ctx.moveTo(ix + 0.5, iy - 9);
-          ctx.lineTo(ix + 0.5, iy + 9);
-          ctx.stroke();
-
-          // Glowing intersection node
-          const nodeRadius = 1.15 + falloff * 1.45;
-          ctx.fillStyle = `rgba(${baseTeal}, ${(falloff * (isDark ? 0.58 : 0.5)).toFixed(3)})`;
-          ctx.beginPath();
-          ctx.arc(ix + 0.5, iy + 0.5, nodeRadius, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-
-      // 3. Subtle Security Iconography Distributed Across Grid Blocks (Reactive to Cursor)
-      const strokeBase = isDark ? "#64748b" : "#64748b";
-      const accentCyan = isDark ? "#22d3ee" : "#0891b2";
-      const accentEmerald = isDark ? "#34d399" : "#059669";
-
-      for (let c = 0; c < cols; c++) {
-        for (let r = 0; r < rows; r++) {
-          const cx = c * CELL + CELL * 0.5;
-          const cy = r * CELL + CELL * 0.5;
-
-          const dist = Math.hypot(cx - pointer.x, cy - pointer.y);
-          const rawInfluence = Math.max(0, 1 - dist / SPOTLIGHT_RADIUS);
-          const influence = Math.pow(rawInfluence, 1.55) * pointer.strength;
-
-          // Subtle resting visibility across all grid blocks; gently illuminates near cursor
-          const restAlpha = isDark ? 0.068 : 0.08;
-          const peakBoost = isDark ? 0.34 : 0.3;
-          const alpha = restAlpha + influence * peakBoost;
-
-          if (alpha < 0.015) continue;
-
-          // Deterministic balanced distribution of padlocks, shields, keys, and nodes across blocks
-          const kind = (c * 3 + r * 5 + Math.floor(hashCell(c + 11, r + 23) * 4)) % 4;
-          const strokeCol = influence > 0.26 ? accentCyan : strokeBase;
-
-          ctx.save();
-          ctx.translate(cx, cy);
-          ctx.scale(0.88, 0.88);
-          ctx.translate(-cx, -cy);
-
-          if (kind === 0) {
-            // Padlock shifts subtly between locked & open as cursor glides over it
-            const pulse = prefersReducedMotion ? 0 : Math.sin(t * 2.2 + c + r) * 0.12;
-            const openProgress = Math.max(
-              0,
-              Math.min(1, influence * 1.15 + (influence > 0.2 ? pulse : 0))
-            );
-            drawPadlock(ctx, cx, cy, openProgress, alpha, strokeCol, accentEmerald);
-          } else if (kind === 1) {
-            drawShield(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
-          } else if (kind === 2) {
-            drawKeyNode(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
-          } else {
-            drawSecurityNode(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
+            const nodeRadius = 1.0 + falloff * 1.15;
+            ctx.fillStyle = `rgba(${baseTeal}, ${(falloff * (isDark ? 0.42 : 0.4)).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.arc(ix + 0.5, iy + 0.5, nodeRadius, 0, Math.PI * 2);
+            ctx.fill();
           }
+        }
 
-          ctx.restore();
+        // 2. Hover-Only Locks & Security Glyphs Inside Nearby Grid Blocks
+        const strokeBase = isDark ? "#64748b" : "#475569";
+        const accentCyan = isDark ? "#22d3ee" : "#0891b2";
+        const accentEmerald = isDark ? "#34d399" : "#059669";
+
+        for (let c = Math.max(0, minCol - 1); c < Math.min(cols, maxCol + 1); c++) {
+          for (let r = Math.max(0, minRow - 1); r < Math.min(rows, maxRow + 1); r++) {
+            const cx = c * CELL + CELL * 0.5;
+            const cy = r * CELL + CELL * 0.5;
+
+            const dist = Math.hypot(cx - pointer.x, cy - pointer.y);
+            if (dist >= SPOTLIGHT_RADIUS) continue;
+
+            const rawInfluence = 1 - dist / SPOTLIGHT_RADIUS;
+            const influence = Math.pow(rawInfluence, 1.85) * pointer.strength;
+            const alpha = influence * (isDark ? 0.36 : 0.34);
+
+            if (alpha < 0.012) continue;
+
+            const kind = (c * 3 + r * 5 + Math.floor(hashCell(c + 11, r + 23) * 4)) % 4;
+            const strokeCol = influence > 0.25 ? accentCyan : strokeBase;
+
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(0.86, 0.86);
+            ctx.translate(-cx, -cy);
+
+            if (kind === 0) {
+              const pulse = prefersReducedMotion ? 0 : Math.sin(t * 2.2 + c + r) * 0.1;
+              const openProgress = Math.max(
+                0,
+                Math.min(1, influence * 1.2 + (influence > 0.2 ? pulse : 0))
+              );
+              drawPadlock(ctx, cx, cy, openProgress, alpha, strokeCol, accentEmerald);
+            } else if (kind === 1) {
+              drawShield(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
+            } else if (kind === 2) {
+              drawKeyNode(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
+            } else {
+              drawSecurityNode(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
+            }
+
+            ctx.restore();
+          }
         }
       }
 
-      if (!prefersReducedMotion) {
-        rafId = window.requestAnimationFrame(renderFrame);
-      }
+      rafId = window.requestAnimationFrame(renderFrame);
     };
 
     rafId = window.requestAnimationFrame(renderFrame);
@@ -413,14 +440,16 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseleave", onMouseLeave);
+      window.removeEventListener("blur", onMouseLeave);
     };
   }, []);
 
   return (
-    <canvas
-      ref={canvasRef}
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0"
-    />
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">
+      {/* Softly blurred, dark moody idle grid layer */}
+      <canvas ref={baseCanvasRef} className="fixed inset-0 blur-[1.5px] opacity-90" />
+      {/* Sharp hover-only reveal layer for locks, shields, keys, nodes & crosshairs */}
+      <canvas ref={revealCanvasRef} className="fixed inset-0" />
+    </div>
   );
 };

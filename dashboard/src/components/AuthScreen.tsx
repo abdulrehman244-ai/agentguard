@@ -466,7 +466,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             authVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
           }`}
         >
-          <div className="w-full max-w-[460px] mx-auto rounded-2xl bg-white/65 dark:bg-[#0F172A]/55 backdrop-blur-xl border border-slate-200/80 dark:border-white/[0.11] ring-1 ring-inset ring-white/50 dark:ring-white/[0.04] p-6 sm:p-8 shadow-xl shadow-slate-300/40 dark:shadow-[0_24px_64px_-12px_rgba(0,0,0,0.65)]">
+          <div className="w-full max-w-[460px] mx-auto rounded-2xl bg-white/45 dark:bg-[rgba(13,19,33,0.28)] backdrop-blur-2xl backdrop-saturate-150 border border-slate-200/75 dark:border-white/[0.12] p-6 sm:p-8 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.7),0_20px_50px_-14px_rgba(15,23,42,0.16)] dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.16),0_28px_72px_-16px_rgba(0,0,0,0.78)]">
             {/* Animated Segmented Sign In / Create Account Switcher */}
             <div
               role="tablist"
