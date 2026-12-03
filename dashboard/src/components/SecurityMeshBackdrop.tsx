@@ -5,21 +5,6 @@ interface SecurityMeshBackdropProps {
   theme: ThemeMode;
 }
 
-const HEX_FRAGMENTS = [
-  "0x9f3a",
-  "ed25519",
-  "sha256:4c",
-  "cap:01",
-  "0x7e2b",
-  "dlp:ok",
-  "0xd41f",
-  "tok_a9",
-  "0x3b8e",
-  "sig:ok",
-  "0xa1c7",
-  "ttl:60s",
-];
-
 function hashCell(col: number, row: number): number {
   let h = Math.imul(col * 374761393 + row * 668265263, 1274126177);
   h ^= h >>> 13;
@@ -143,6 +128,46 @@ function drawKeyNode(
   ctx.moveTo(5.6, 0);
   ctx.lineTo(5.6, 1.9);
   ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawSecurityNode(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  influence: number,
+  alpha: number,
+  strokeColor: string,
+  accentColor: string
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.lineWidth = 1;
+  ctx.strokeStyle = influence > 0.28 ? accentColor : strokeColor;
+  ctx.globalAlpha = alpha;
+
+  // Outer hexagonal security node
+  const r = 4.6;
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 3) * i - Math.PI / 6;
+    const px = Math.cos(angle) * r;
+    const py = Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.stroke();
+
+  // Inner core dot
+  ctx.fillStyle = influence > 0.25 ? accentColor : strokeColor;
+  ctx.globalAlpha = alpha * (0.75 + influence * 0.4);
+  ctx.beginPath();
+  ctx.arc(0, 0, 1.35 + influence * 0.45, 0, Math.PI * 2);
+  ctx.fill();
 
   ctx.restore();
 }
@@ -326,21 +351,13 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
         }
       }
 
-      // 3. Faint Security Iconography & Hex/SHA-256 Fragments (Reactive to Cursor)
+      // 3. Subtle Security Iconography Distributed Across Grid Blocks (Reactive to Cursor)
       const strokeBase = isDark ? "#64748b" : "#64748b";
       const accentCyan = isDark ? "#22d3ee" : "#0891b2";
       const accentEmerald = isDark ? "#34d399" : "#059669";
 
-      ctx.font = '500 9.5px "JetBrains Mono", ui-monospace, SFMono-Regular, monospace';
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-
       for (let c = 0; c < cols; c++) {
         for (let r = 0; r < rows; r++) {
-          const seed = hashCell(c, r);
-          // Keep layout sparse and ultra-clean (~17% of cells contain a security motif)
-          if (seed > 0.17) continue;
-
           const cx = c * CELL + CELL * 0.5;
           const cy = r * CELL + CELL * 0.5;
 
@@ -348,34 +365,39 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
           const rawInfluence = Math.max(0, 1 - dist / SPOTLIGHT_RADIUS);
           const influence = Math.pow(rawInfluence, 1.55) * pointer.strength;
 
-          // Keep center foreground text crisp by softening non-illuminated motifs in center lane
-          const inCenterLane = Math.abs(cx - width * 0.5) < 310;
-          const restAlpha = (isDark ? 0.042 : 0.055) * (inCenterLane ? 0.45 : 1);
-          const peakBoost = (isDark ? 0.34 : 0.3) * (inCenterLane ? 0.65 : 1);
+          // Subtle resting visibility across all grid blocks; gently illuminates near cursor
+          const restAlpha = isDark ? 0.068 : 0.08;
+          const peakBoost = isDark ? 0.34 : 0.3;
           const alpha = restAlpha + influence * peakBoost;
 
           if (alpha < 0.015) continue;
 
-          const kind = Math.floor(hashCell(c + 19, r + 31) * 4);
-          const strokeCol = influence > 0.28 ? accentCyan : strokeBase;
+          // Deterministic balanced distribution of padlocks, shields, keys, and nodes across blocks
+          const kind = (c * 3 + r * 5 + Math.floor(hashCell(c + 11, r + 23) * 4)) % 4;
+          const strokeCol = influence > 0.26 ? accentCyan : strokeBase;
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.scale(0.88, 0.88);
+          ctx.translate(-cx, -cy);
 
           if (kind === 0) {
-            // Padlock shifts subtly between unlocked & locked as cursor glides over it
+            // Padlock shifts subtly between locked & open as cursor glides over it
             const pulse = prefersReducedMotion ? 0 : Math.sin(t * 2.2 + c + r) * 0.12;
-            const openProgress = Math.max(0, Math.min(1, influence * 1.15 + (influence > 0.2 ? pulse : 0)));
+            const openProgress = Math.max(
+              0,
+              Math.min(1, influence * 1.15 + (influence > 0.2 ? pulse : 0))
+            );
             drawPadlock(ctx, cx, cy, openProgress, alpha, strokeCol, accentEmerald);
           } else if (kind === 1) {
             drawShield(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
           } else if (kind === 2) {
             drawKeyNode(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
           } else {
-            const label = HEX_FRAGMENTS[(c * 7 + r * 13) % HEX_FRAGMENTS.length];
-            ctx.save();
-            ctx.fillStyle = influence > 0.25 ? accentCyan : strokeBase;
-            ctx.globalAlpha = alpha * 0.95;
-            ctx.fillText(label, cx, cy);
-            ctx.restore();
+            drawSecurityNode(ctx, cx, cy, influence, alpha, strokeCol, accentCyan);
           }
+
+          ctx.restore();
         }
       }
 

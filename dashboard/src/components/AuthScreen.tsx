@@ -466,7 +466,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             authVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
           }`}
         >
-          <div className="w-full max-w-[460px] mx-auto rounded-2xl bg-white/92 dark:bg-[#111827]/90 backdrop-blur-md border border-slate-200 dark:border-[#1F2937] p-6 sm:p-8 shadow-xl shadow-slate-200/70 dark:shadow-2xl dark:shadow-black/50">
+          <div className="w-full max-w-[460px] mx-auto rounded-2xl bg-white/65 dark:bg-[#0F172A]/55 backdrop-blur-xl border border-slate-200/80 dark:border-white/[0.11] ring-1 ring-inset ring-white/50 dark:ring-white/[0.04] p-6 sm:p-8 shadow-xl shadow-slate-300/40 dark:shadow-[0_24px_64px_-12px_rgba(0,0,0,0.65)]">
             {/* Animated Segmented Sign In / Create Account Switcher */}
             <div
               role="tablist"
@@ -701,12 +701,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </form>
 
             {/* Secondary One-Click Demo Access Button */}
-            <div className="relative flex items-center justify-center my-4">
-              <div className="w-full border-t border-slate-200 dark:border-[#1F2937]" />
-              <span className="px-3 text-[11px] font-mono uppercase text-slate-400 bg-white dark:bg-[#111827]">
+            <div className="flex items-center gap-3 my-4">
+              <div className="flex-1 border-t border-slate-200/80 dark:border-white/[0.08]" />
+              <span className="text-[11px] font-mono uppercase text-slate-400">
                 or
               </span>
-              <div className="w-full border-t border-slate-200 dark:border-[#1F2937]" />
+              <div className="flex-1 border-t border-slate-200/80 dark:border-white/[0.08]" />
             </div>
 
             <button
