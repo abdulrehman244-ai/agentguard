@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
-  ArrowDown,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -21,6 +20,7 @@ import {
 } from "lucide-react";
 import { api, AuthResponse, HealthStatus } from "../api";
 import { ThemeMode } from "../theme";
+import { SecurityMeshBackdrop } from "./SecurityMeshBackdrop";
 
 interface AuthScreenProps {
   onAuthenticated: (auth: AuthResponse, remember?: boolean) => void;
@@ -260,194 +260,198 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     "w-full h-10 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 transition-all";
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-100 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 relative transition-colors duration-200">
-      {/* Faint Animated Security Grid + Soft Ambient Radial Glow */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 ag-grid-animated opacity-75 dark:opacity-100" />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed -top-32 left-1/2 -translate-x-1/2 w-[780px] h-[420px] rounded-full blur-3xl bg-cyan-500/10 dark:bg-cyan-500/12"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed top-40 right-1/4 w-[380px] h-[280px] rounded-full blur-3xl bg-teal-500/5 dark:bg-teal-500/10"
-      />
+    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 relative transition-colors duration-200">
+      {/* Interactive Cursor-Reactive Security Mesh & Iconography Backdrop */}
+      <SecurityMeshBackdrop theme={theme} />
 
-      {/* Top-Right Theme Switcher */}
-      <div className="fixed top-4 right-4 z-30">
+      {/* Minimal Top-Right Icon-Only Theme Toggle */}
+      <div className="fixed top-5 right-5 z-30">
         <button
           type="button"
           onClick={onToggleTheme}
-          className="inline-flex items-center gap-1.5 h-9 px-3 rounded-lg bg-white/90 dark:bg-[#111827]/90 backdrop-blur border border-slate-200 dark:border-[#1F2937] shadow-sm text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-cyan-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 transition-colors"
-          aria-label="Toggle light and dark theme"
+          title={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          aria-label={theme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"}
+          className="w-9 h-9 rounded-full bg-white/75 dark:bg-white/[0.04] hover:bg-white dark:hover:bg-white/[0.09] backdrop-blur-md border border-slate-200/80 dark:border-white/[0.09] hover:border-cyan-500/45 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-300 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 transition-all duration-200"
         >
           {theme === "dark" ? (
-            <>
-              <Sun className="w-3.5 h-3.5 text-amber-400" />
-              <span className="hidden sm:inline">Light Mode</span>
-            </>
+            <Sun className="w-4 h-4 text-amber-300" />
           ) : (
-            <>
-              <Moon className="w-3.5 h-3.5 text-cyan-600" />
-              <span className="hidden sm:inline">Dark Mode</span>
-            </>
+            <Moon className="w-4 h-4 text-cyan-700" />
           )}
         </button>
       </div>
 
-      {/* Stacked Vertical Landing + Auth Container */}
-      <div className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 pt-12 pb-20 space-y-12">
+      {/* Stacked Full-Viewport Vertical Landing + Auth Flow */}
+      <div className="relative z-10 w-full">
         {/* ================================================================
-            TOP SECTION: Animated AgentGuard Hero Showcase
+            TOP SECTION (100vh): Open, Unboxed Full-Bleed AgentGuard Hero
         ================================================================ */}
-        <section className="rounded-2xl bg-white/90 dark:bg-[#111827]/90 backdrop-blur-md border border-slate-200 dark:border-[#1F2937] p-6 sm:p-9 shadow-xl shadow-slate-200/60 dark:shadow-2xl dark:shadow-black/40">
-          {/* Stagger 1: Shield Logo Header */}
-          <div className="ag-fade-up flex items-center gap-3 mb-6">
-            <img
-              src="/assets/logo.png"
-              alt="AgentGuard Shield Logo"
-              className="w-11 h-11 rounded-xl border border-slate-200 dark:border-[#243044] shadow-sm object-cover"
-            />
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
-                  AgentGuard
-                </span>
-                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/25">
-                  v0.1
-                </span>
-              </div>
-              <div className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                Capability Security Proxy
+        <section className="min-h-[100dvh] w-full max-w-2xl mx-auto px-6 sm:px-8 pt-10 pb-7 flex flex-col justify-between">
+          {/* Vertically Balanced Hero Core */}
+          <div className="my-auto py-4">
+            {/* Stagger 1: Shield Logo Header */}
+            <div className="ag-fade-up flex items-center gap-3 mb-6">
+              <img
+                src="/assets/logo.png"
+                alt="AgentGuard Shield Logo"
+                className="w-10 h-10 rounded-xl border border-slate-200/90 dark:border-white/[0.1] shadow-sm object-cover"
+              />
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-lg font-bold tracking-tight text-slate-900 dark:text-white">
+                    AgentGuard
+                  </span>
+                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-400 border border-cyan-500/20">
+                    v0.1
+                  </span>
+                </div>
+                <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                  Capability Security Proxy
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Stagger 2: Headline & Value Proposition */}
-          <div className="ag-fade-up ag-delay-1 mb-7">
-            <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900 dark:text-white leading-tight">
-              Zero-Trust Protection for Multi-Agent LLMs
-            </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400 mt-2 leading-relaxed">
-              Enforce cryptographic authorization, data loss prevention, and tamper-evident
-              auditing on every agent tool call. Click any capability below for a live technical
-              preview.
-            </p>
-          </div>
+            {/* Stagger 2: Headline & Concise Subtitle */}
+            <div className="ag-fade-up ag-delay-1 mb-7">
+              <h1 className="text-3xl sm:text-[2.2rem] font-semibold tracking-tight text-slate-900 dark:text-white leading-[1.16]">
+                Zero-Trust Protection for Multi-Agent LLMs
+              </h1>
+              <p className="text-sm sm:text-[15px] text-slate-600 dark:text-slate-400 mt-3 max-w-xl leading-relaxed">
+                Cryptographic authorization, data loss prevention, and tamper-evident auditing on
+                every agent tool call. Select any layer below to inspect how it works.
+              </p>
+            </div>
 
-          {/* Stagger 3: Three Interactive Core Capability Rows */}
-          <div className="ag-fade-up ag-delay-2 space-y-3">
-            {SECURITY_PILLARS.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => openFeatureModal(item.id)}
-                  className="group w-full text-left p-4 rounded-xl bg-slate-50/90 dark:bg-[#0B0F19]/80 border border-slate-200 dark:border-[#1F2937] hover:border-cyan-500/60 hover:-translate-y-0.5 hover:shadow-md dark:hover:shadow-black/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 transition-all duration-150 flex items-center justify-between gap-4"
-                >
-                  <div className="flex items-start gap-3.5 min-w-0">
-                    <div
-                      className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${item.accent}`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-semibold text-slate-900 dark:text-white group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
-                        {item.title}
+            {/* Stagger 3: Three Minimalist Hairline-Glass Capability Rows */}
+            <div className="ag-fade-up ag-delay-2 space-y-2">
+              {SECURITY_PILLARS.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openFeatureModal(item.id)}
+                    className="group w-full text-left px-4 py-3.5 rounded-xl bg-white/55 dark:bg-white/[0.02] hover:bg-white/90 dark:hover:bg-cyan-500/[0.045] border border-slate-200/75 dark:border-white/[0.06] hover:border-cyan-500/35 dark:hover:border-cyan-400/25 backdrop-blur-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60 transition-all duration-200 flex items-center justify-between gap-4"
+                  >
+                    <div className="flex items-start gap-3.5 min-w-0">
+                      <div
+                        className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 transition-transform duration-200 group-hover:scale-105 ${item.accent}`}
+                      >
+                        <Icon className="w-4 h-4" />
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                        {item.detail}
-                      </p>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-slate-900 dark:text-slate-100 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
+                          {item.title}
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                          {item.detail}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <span className="shrink-0 px-2.5 py-1 rounded-md bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#243044] group-hover:border-cyan-500/50 text-[11px] font-mono text-cyan-700 dark:text-cyan-400 transition-colors">
-                    Preview
+                    <span className="shrink-0 inline-flex items-center gap-1 text-[11px] font-mono text-cyan-700/55 dark:text-cyan-400/50 group-hover:text-cyan-700 dark:group-hover:text-cyan-300 group-focus-visible:text-cyan-300 transition-colors duration-200">
+                      <span>Inspect</span>
+                      <span
+                        aria-hidden="true"
+                        className="inline-block transition-transform duration-200 group-hover:translate-x-1"
+                      >
+                        →
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Stagger 4: Minimalist STRIDE · OWASP LLM + Clickable Breathing Proxy Ready Bar */}
+            <div className="ag-fade-up ag-delay-3 mt-7 pt-5 border-t border-slate-200/75 dark:border-white/[0.07] flex flex-wrap items-center justify-between gap-3 text-[11px] font-mono text-slate-500 dark:text-slate-500">
+              <span className="tracking-wider">STRIDE · OWASP LLM · CIA TRIAD</span>
+
+              <div ref={proxyPopoverRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !proxyPopoverOpen;
+                    setProxyPopoverOpen(next);
+                    if (next) fetchProxyHealth();
+                  }}
+                  aria-expanded={proxyPopoverOpen}
+                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                >
+                  <span className="relative flex h-2 w-2">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                    <span
+                      className={`relative inline-flex rounded-full h-2 w-2 ${
+                        health?.status === "ok" ? "bg-emerald-500" : "bg-amber-500"
+                      }`}
+                    />
+                  </span>
+                  <span className="font-semibold tracking-wide">
+                    {health?.status === "ok" ? "Proxy Ready" : "Checking Proxy"}
                   </span>
                 </button>
-              );
-            })}
-          </div>
 
-          {/* Stagger 4: Bottom STRIDE · OWASP LLM + Clickable Breathing Proxy Ready Bar */}
-          <div className="ag-fade-up ag-delay-3 mt-7 pt-5 border-t border-slate-200 dark:border-[#1F2937] flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-slate-500 dark:text-slate-400">
-            <span>STRIDE · OWASP LLM · CIA TRIAD</span>
-
-            <div ref={proxyPopoverRef} className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !proxyPopoverOpen;
-                  setProxyPopoverOpen(next);
-                  if (next) fetchProxyHealth();
-                }}
-                aria-expanded={proxyPopoverOpen}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50/70 dark:bg-emerald-500/10 border border-emerald-200 dark:border-emerald-500/25 hover:border-emerald-400 text-emerald-700 dark:text-emerald-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-              >
-                <span className="relative flex h-2.5 w-2.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                  <span
-                    className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
-                      health?.status === "ok" ? "bg-emerald-500" : "bg-amber-500"
-                    }`}
-                  />
-                </span>
-                <span className="font-semibold">
-                  {health?.status === "ok" ? "Proxy Ready" : "Checking Proxy"}
-                </span>
-              </button>
-
-              {proxyPopoverOpen && (
-                <div
-                  role="dialog"
-                  aria-label="Live proxy status details"
-                  className="absolute bottom-full right-0 mb-2.5 w-72 rounded-xl bg-white dark:bg-[#0E1422] border border-slate-200 dark:border-[#1F2937] shadow-2xl p-4 space-y-2.5 text-[11px] font-mono z-40 ag-modal-in"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-900 dark:text-white">
-                      Live Proxy Telemetry
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]">
-                      {health?.status === "ok" ? "ONLINE" : "OFFLINE"}
-                    </span>
-                  </div>
-                  <div className="space-y-1.5 text-slate-600 dark:text-slate-300">
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Active Policies</span>
-                      <span>Quarantine · Token · 5 DLP</span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Proxy Overhead</span>
-                      <span className="text-amber-600 dark:text-amber-400">
-                        {healthLatencyMs !== null ? `~${healthLatencyMs} ms ping` : "~2.4 ms"}
+                {proxyPopoverOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Live proxy status details"
+                    className="absolute bottom-full right-0 mb-2.5 w-72 rounded-xl bg-white/95 dark:bg-[#0E1422]/95 backdrop-blur-md border border-slate-200 dark:border-white/[0.1] shadow-2xl p-4 space-y-2.5 text-[11px] font-mono z-40 ag-modal-in"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-900 dark:text-white">
+                        Live Proxy Telemetry
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 text-[10px]">
+                        {health?.status === "ok" ? "ONLINE" : "OFFLINE"}
                       </span>
                     </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Signature Check</span>
-                      <span className="text-cyan-700 dark:text-cyan-400">
-                        {(health?.algorithm || "ed25519").toUpperCase()} Verified
-                      </span>
-                    </div>
-                    <div className="flex justify-between">
-                      <span className="text-slate-500">Audit Hash Chain</span>
-                      <span className="text-emerald-700 dark:text-emerald-400">
-                        {health?.audit_chain_valid !== false ? "SHA-256 Intact" : "Tamper Alert"}
-                      </span>
+                    <div className="space-y-1.5 text-slate-600 dark:text-slate-300">
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Active Policies</span>
+                        <span>Quarantine · Token · 5 DLP</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Proxy Overhead</span>
+                        <span className="text-amber-600 dark:text-amber-400">
+                          {healthLatencyMs !== null ? `~${healthLatencyMs} ms ping` : "~2.4 ms"}
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Signature Check</span>
+                        <span className="text-cyan-700 dark:text-cyan-400">
+                          {(health?.algorithm || "ed25519").toUpperCase()} Verified
+                        </span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-slate-500">Audit Hash Chain</span>
+                        <span className="text-emerald-700 dark:text-emerald-400">
+                          {health?.audit_chain_valid !== false ? "SHA-256 Intact" : "Tamper Alert"}
+                        </span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
 
-          {/* Interactive Scroll-Cue CTA */}
-          <div className="ag-fade-up ag-delay-4 mt-6 flex justify-center">
+          {/* Aesthetic & Minimalist Centered Scroll-Down Trigger */}
+          <div className="ag-fade-up ag-delay-4 pt-4 pb-1 flex justify-center">
             <button
               type="button"
               onClick={scrollToConsoleAuth}
-              className="group inline-flex items-center gap-2 h-10 px-5 rounded-full bg-slate-100 dark:bg-[#0B0F19] hover:bg-cyan-50 dark:hover:bg-[#142234] border border-slate-200 dark:border-[#243044] hover:border-cyan-500/50 text-xs font-semibold text-slate-700 dark:text-cyan-300 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="group inline-flex flex-col items-center gap-2 py-1 px-4 rounded-lg text-slate-500 dark:text-slate-400 hover:text-cyan-700 dark:hover:text-cyan-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500/60 transition-colors"
             >
-              <span>Continue to Console</span>
-              <ArrowDown className="w-3.5 h-3.5 group-hover:translate-y-0.5 transition-transform" />
+              <span className="text-[11px] font-medium tracking-[0.18em]">
+                Continue to Login Page
+              </span>
+              <span className="flex flex-col items-center gap-1" aria-hidden="true">
+                <span className="relative w-px h-6 bg-slate-300/80 dark:bg-slate-700/80 overflow-hidden">
+                  <span className="ag-scroll-hairline absolute inset-x-0 top-0 h-full bg-gradient-to-b from-transparent via-cyan-500 dark:via-cyan-400 to-transparent" />
+                </span>
+                <span className="ag-arrow-glide text-xs leading-none text-cyan-600 dark:text-cyan-400">
+                  ↓
+                </span>
+              </span>
             </button>
           </div>
         </section>
@@ -458,11 +462,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <section
           ref={authSectionRef}
           id="console-auth"
-          className={`transition-all duration-500 ease-out ${
+          className={`min-h-[100dvh] w-full flex items-center justify-center px-4 sm:px-6 py-16 transition-all duration-500 ease-out ${
             authVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-6"
           }`}
         >
-          <div className="max-w-[480px] mx-auto rounded-2xl bg-white/95 dark:bg-[#111827]/95 backdrop-blur-md border border-slate-200 dark:border-[#1F2937] p-6 sm:p-8 shadow-xl shadow-slate-200/70 dark:shadow-2xl dark:shadow-black/50">
+          <div className="w-full max-w-[460px] mx-auto rounded-2xl bg-white/92 dark:bg-[#111827]/90 backdrop-blur-md border border-slate-200 dark:border-[#1F2937] p-6 sm:p-8 shadow-xl shadow-slate-200/70 dark:shadow-2xl dark:shadow-black/50">
             {/* Animated Segmented Sign In / Create Account Switcher */}
             <div
               role="tablist"

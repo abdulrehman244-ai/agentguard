@@ -68,8 +68,37 @@
   }
 }
 
+@keyframes agScrollHairline {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes agArrowGlide {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translateY(4px);
+    opacity: 1;
+  }
+}
+
 .ag-fade-up {
-  animation: agFadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: agFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .ag-delay-1 {
   animation-delay: 80ms;
@@ -84,22 +113,23 @@
   animation-delay: 320ms;
 }
 
-.ag-grid-animated {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 32px 32px;
-  animation: agGridDrift 24s linear infinite;
-}
-
 .ag-modal-in {
   animation: agModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.ag-scroll-hairline {
+  animation: agScrollHairline 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ag-arrow-glide {
+  animation: agArrowGlide 2.2s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ag-fade-up,
-  .ag-grid-animated,
-  .ag-modal-in {
+  .ag-modal-in,
+  .ag-scroll-hairline,
+  .ag-arrow-glide {
     animation: none;
   }
 }
