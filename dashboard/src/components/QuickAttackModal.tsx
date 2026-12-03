@@ -60,7 +60,7 @@ const QUICK_PRESETS = [
   },
 ] as const;
 
-export const QuickAttackModal: React.FC<QuickAttackModalProps> = ({
+export const QuickAttackModal: React.FC<QuickAttackModalProps> = React.memo(({
   open,
   onClose,
   onExecuted,
@@ -301,4 +301,6 @@ export const QuickAttackModal: React.FC<QuickAttackModalProps> = ({
       </div>
     </div>
   );
-};
+});
+
+QuickAttackModal.displayName = "QuickAttackModal";

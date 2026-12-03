@@ -19,7 +19,7 @@ interface SimulationResultsPanelProps {
   onExportSuccess: () => void;
 }
 
-export const SimulationResultsPanel: React.FC<SimulationResultsPanelProps> = ({
+export const SimulationResultsPanel: React.FC<SimulationResultsPanelProps> = React.memo(({
   result,
   onInspectTrace,
   onExportSuccess,
@@ -333,4 +333,6 @@ export const SimulationResultsPanel: React.FC<SimulationResultsPanelProps> = ({
       </div>
     </div>
   );
-};
+});
+
+SimulationResultsPanel.displayName = "SimulationResultsPanel";

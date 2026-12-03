@@ -298,6 +298,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     } catch {
       // keep fallback detail
     }
+    if (
+      res.status === 401 &&
+      typeof window !== "undefined" &&
+      !path.startsWith("/api/auth/login") &&
+      !path.startsWith("/api/auth/signup")
+    ) {
+      window.dispatchEvent(new CustomEvent("agentguard:unauthorized", { detail }));
+    }
     throw new ApiError(detail, res.status);
   }
 

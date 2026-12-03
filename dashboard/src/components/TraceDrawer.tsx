@@ -7,7 +7,7 @@ interface TraceDrawerProps {
   onClose: () => void;
 }
 
-export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
+export const TraceDrawer: React.FC<TraceDrawerProps> = React.memo(({ trace, onClose }) => {
   const [hashCopied, setHashCopied] = useState(false);
 
   useEffect(() => {
@@ -276,4 +276,6 @@ export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
       </div>
     </div>
   );
-};
+});
+
+TraceDrawer.displayName = "TraceDrawer";

@@ -248,3 +248,58 @@ def test_token_studio_mint_attenuate_tamper_and_verify() -> None:
     agent_ids = {a["agent_id"] for a in agents_list.json()["agents"]}
     assert "orchestrator" in agent_ids
     assert "narrow-email-worker" in agent_ids
+
+
+def test_token_step_exhaustion_sync_and_merged_agent_scopes() -> None:
+    headers = _create_user_and_headers()
+    agent_name = f"multi-scope-worker-{uuid.uuid4().hex[:6]}"
+
+    tok_a = client.post(
+        "/api/tokens/mint",
+        json={
+            "subject_agent": agent_name,
+            "allowed_tools": ["query_orders"],
+            "resource_scopes": {"query_orders": ["cust_1001"]},
+            "max_steps": 1,
+            "ttl_seconds": 300,
+        },
+        headers=headers,
+    ).json()
+
+    client.post(
+        "/api/tokens/mint",
+        json={
+            "subject_agent": agent_name,
+            "allowed_tools": ["send_email"],
+            "resource_scopes": {"send_email": ["support@company.com"]},
+            "max_steps": 2,
+            "ttl_seconds": 300,
+        },
+        headers=headers,
+    )
+
+    # Consume the single step on tok_a via /api/tokens/verify (passing dict payload)
+    consume = client.post(
+        "/api/tokens/verify",
+        json={
+            "token": tok_a,
+            "requested_tool": "query_orders",
+            "requested_resource": "cust_1001",
+            "consume_step": True,
+        },
+        headers=headers,
+    )
+    assert consume.status_code == 200
+    assert consume.json()["allowed"] is True
+
+    # /api/tokens reflects synced steps_used=1 and status=EXHAUSTED
+    ledger = client.get("/api/tokens", headers=headers).json()["tokens"]
+    entry_a = next(t for t in ledger if t["token_id"] == tok_a["token_id"])
+    assert entry_a["steps_used"] == 1
+    assert entry_a["status"] == "EXHAUSTED"
+
+    # /api/agents merges both query_orders and send_email scopes for the agent
+    agents = client.get("/api/agents", headers=headers).json()["agents"]
+    agent_entry = next(a for a in agents if a["agent_id"] == agent_name)
+    assert agent_entry["resource_scopes"]["query_orders"] == ["cust_1001"]
+    assert agent_entry["resource_scopes"]["send_email"] == ["support@company.com"]

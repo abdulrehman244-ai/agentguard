@@ -57,18 +57,33 @@ async def security_headers_middleware(
 
 app.include_router(auth_router)
 
+_MAX_STORED_TRACES = 500
+_MAX_ISSUED_TOKENS = 200
+
 # Shared core proxy instance — all security enforcement lives inside agentguard/
 proxy = AgentGuardProxy()
 _trace_store: dict[str, ExecutionResult] = {}
 _issued_tokens: list[CapabilityToken] = []
 
 
+def _record_trace(result: ExecutionResult) -> None:
+    """Store execution trace with bounded FIFO eviction to prevent unbounded memory growth."""
+    _trace_store[result.trace_id] = result
+    while len(_trace_store) > _MAX_STORED_TRACES:
+        oldest_key = next(iter(_trace_store))
+        _trace_store.pop(oldest_key, None)
+
+
 def _record_issued_token(tok: CapabilityToken) -> None:
     """Track issued capability tokens in memory for Token Studio history & Agent Monitor."""
     if not any(existing.token_id == tok.token_id for existing in _issued_tokens):
         _issued_tokens.append(tok)
-        if len(_issued_tokens) > 200:
-            del _issued_tokens[:-200]
+        if len(_issued_tokens) > _MAX_ISSUED_TOKENS:
+            del _issued_tokens[:-_MAX_ISSUED_TOKENS]
+
+
+def _effective_steps_used(tok: CapabilityToken) -> int:
+    return proxy.verifier.get_steps_used(tok.token_id, tok.steps_used)
 
 
 def _token_live_status(tok: CapabilityToken) -> str:
@@ -78,7 +93,7 @@ def _token_live_status(tok: CapabilityToken) -> str:
     exp = tok.expires_at if tok.expires_at.tzinfo else tok.expires_at.replace(tzinfo=UTC)
     if now >= exp:
         return "EXPIRED"
-    if tok.steps_used >= tok.max_steps:
+    if _effective_steps_used(tok) >= tok.max_steps:
         return "EXHAUSTED"
     return "ACTIVE"
 
@@ -187,7 +202,7 @@ def simulate(
     )
     if preset is not None and not has_overrides and not req.expired:
         result = run_scenario(proxy, preset.id)
-        _trace_store[result.trace_id] = result
+        _record_trace(result)
         if result.token_snapshot:
             with suppress(ValidationError):
                 _record_issued_token(CapabilityToken.model_validate(result.token_snapshot))
@@ -257,7 +272,7 @@ def simulate(
         simulate_compromised_worker=compromised,
         scenario_id=req.scenario_id,
     )
-    _trace_store[result.trace_id] = result
+    _record_trace(result)
     if isinstance(token_to_use, CapabilityToken):
         _record_issued_token(token_to_use)
     return result
@@ -271,6 +286,7 @@ def list_tokens(
     items = [
         {
             **tok.model_dump(mode="json"),
+            "steps_used": _effective_steps_used(tok),
             "status": _token_live_status(tok),
         }
         for tok in reversed(_issued_tokens)
@@ -318,7 +334,11 @@ def list_agents(
         elif st == "REVOKED":
             entry["revoked_tokens"] += 1
         entry["assigned_tools"].update(tok.allowed_tools)
-        entry["resource_scopes"] = dict(tok.resource_scopes)
+        for tool_name, scopes in tok.resource_scopes.items():
+            existing_scopes = entry["resource_scopes"].setdefault(tool_name, [])
+            for scope_val in scopes:
+                if scope_val not in existing_scopes:
+                    existing_scopes.append(scope_val)
         issued_iso = tok.issued_at.isoformat()
         if entry["last_seen"] is None or issued_iso > entry["last_seen"]:
             entry["last_seen"] = issued_iso

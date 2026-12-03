@@ -32,7 +32,7 @@ import {
   HealthStatus,
   MetricsSummary,
 } from "../api";
-import { EmptyState, InfoTooltip, ToastVariant } from "./ui";
+import { EmptyState, formatTime, InfoTooltip, StatusBadge, ToastVariant } from "./ui";
 import { QuickAttackModal } from "./QuickAttackModal";
 
 interface OverviewViewProps {
@@ -94,19 +94,7 @@ const ENFORCEMENT_STAGE_INFO: Record<
   },
 };
 
-function formatTime(iso: string): string {
-  try {
-    return new Date(iso).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    });
-  } catch {
-    return iso;
-  }
-}
-
-export const OverviewView: React.FC<OverviewViewProps> = ({
+export const OverviewView: React.FC<OverviewViewProps> = React.memo(({
   refreshSignal,
   onNavigate,
   onTraceSelect,
@@ -1379,17 +1367,7 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
                       <span className="text-xs font-mono font-semibold text-slate-900 dark:text-white">
                         {ag.agent_id}
                       </span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-semibold ${
-                          ag.status === "ACTIVE"
-                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                            : ag.status === "REVOKED"
-                              ? "bg-red-500/15 text-red-700 dark:text-red-400"
-                              : "bg-slate-200/70 dark:bg-slate-700/40 text-slate-600 dark:text-slate-300"
-                        }`}
-                      >
-                        {ag.status}
-                      </span>
+                      <StatusBadge status={ag.status} />
                     </div>
 
                     <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
@@ -1459,4 +1437,6 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
       />
     </div>
   );
-};
+});
+
+OverviewView.displayName = "OverviewView";

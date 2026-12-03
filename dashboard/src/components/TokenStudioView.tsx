@@ -12,7 +12,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { api, CapabilityToken, TokenHistoryItem, VerificationResult } from "../api";
-import { ConfirmDialog, EmptyState, InfoTooltip, ToastVariant } from "./ui";
+import { ConfirmDialog, EmptyState, InfoTooltip, StatusBadge, ToastVariant } from "./ui";
 
 interface TokenStudioViewProps {
   refreshSignal: number;
@@ -23,7 +23,7 @@ interface TokenStudioViewProps {
 const ALL_TOOLS = ["read_ticket", "query_orders", "send_email"];
 const TTL_PRESETS = [60, 300, 900, 3600];
 
-export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
+export const TokenStudioView: React.FC<TokenStudioViewProps> = React.memo(({
   refreshSignal,
   onDataMutated,
   notify,
@@ -141,18 +141,26 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
         : tool === "query_orders"
           ? "cust_1001"
           : "TKT-101";
-    const res = await api.verifyToken({
-      token: rootToken as unknown as Record<string, unknown>,
-      requested_tool: tool,
-      requested_resource: resource,
-      consume_step: false,
-    });
-    setVerifyResult(res);
-    notify(
-      res.allowed ? "Signature & Policy Verified" : `Verification Blocked: ${res.reason}`,
-      res.allowed ? "success" : "warning",
-      `${res.latency_ms.toFixed(3)} ms`
-    );
+    try {
+      const res = await api.verifyToken({
+        token: rootToken as unknown as Record<string, unknown>,
+        requested_tool: tool,
+        requested_resource: resource,
+        consume_step: false,
+      });
+      setVerifyResult(res);
+      notify(
+        res.allowed ? "Signature & Policy Verified" : `Verification Blocked: ${res.reason}`,
+        res.allowed ? "success" : "warning",
+        `${res.latency_ms.toFixed(3)} ms`
+      );
+    } catch (err) {
+      notify(
+        "Token verification failed",
+        "error",
+        err instanceof Error ? err.message : "Could not verify capability token."
+      );
+    }
   };
 
   const handleTamperTest = async () => {
@@ -162,13 +170,21 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
       ...rootToken,
       allowed_tools: [...rootToken.allowed_tools, "admin_shell"],
     };
-    const res = await api.verifyToken({
-      token: tampered as unknown as Record<string, unknown>,
-      requested_tool: "admin_shell",
-      consume_step: false,
-    });
-    setVerifyResult(res);
-    notify("Tampered token rejected", "warning", `Fail-closed reason: ${res.reason}`);
+    try {
+      const res = await api.verifyToken({
+        token: tampered as unknown as Record<string, unknown>,
+        requested_tool: "admin_shell",
+        consume_step: false,
+      });
+      setVerifyResult(res);
+      notify("Tampered token rejected", "warning", `Fail-closed reason: ${res.reason}`);
+    } catch (err) {
+      notify(
+        "Tamper verification failed",
+        "error",
+        err instanceof Error ? err.message : "Could not verify tampered payload."
+      );
+    }
   };
 
   const executeRevoke = async (tokenId: string) => {
@@ -259,13 +275,21 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
     const resource =
       childToken.resource_scopes[tool]?.[0] ||
       (tool === "send_email" ? "support@company.com" : "cust_1001");
-    const res = await api.verifyToken({
-      token: childToken as unknown as Record<string, unknown>,
-      requested_tool: tool,
-      requested_resource: resource,
-      consume_step: false,
-    });
-    setChildVerifyResult(res);
+    try {
+      const res = await api.verifyToken({
+        token: childToken as unknown as Record<string, unknown>,
+        requested_tool: tool,
+        requested_resource: resource,
+        consume_step: false,
+      });
+      setChildVerifyResult(res);
+    } catch (err) {
+      notify(
+        "Child verification failed",
+        "error",
+        err instanceof Error ? err.message : "Could not verify child token."
+      );
+    }
   };
 
   const handleLoadFromLedger = (tok: TokenHistoryItem) => {
@@ -280,10 +304,15 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
     setOrderScopes((tok.resource_scopes.query_orders || []).join(", "));
     setEmailScopes((tok.resource_scopes.send_email || []).join(", "));
     setMaxSteps(tok.max_steps);
+    const remainingTtl = Math.max(1, Math.floor((Date.parse(tok.expires_at) - Date.now()) / 1000));
+    setTtlSeconds(Number.isFinite(remainingTtl) ? remainingTtl : 300);
     notify("Loaded token into Workbench", "info", `${tok.token_id} ready for verification or attenuation.`);
   };
 
   const rootLiveItem = rootToken ? history.find((h) => h.token_id === rootToken.token_id) : null;
+  const rootRemainingTtl = rootToken
+    ? Math.max(0, Math.floor((Date.parse(rootToken.expires_at) - Date.now()) / 1000))
+    : ttlSeconds;
 
   const parsedChildTools = childTools
     .split(",")
@@ -292,16 +321,8 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
   const wideningDetected =
     rootToken !== null &&
     (parsedChildTools.some((t) => !rootToken.allowed_tools.includes(t)) ||
-      childMaxSteps > rootToken.max_steps ||
-      childTtl > ttlSeconds);
-
-  const statusBadge = (status: TokenHistoryItem["status"]) => {
-    if (status === "ACTIVE")
-      return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30";
-    if (status === "REVOKED")
-      return "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30";
-    return "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30";
-  };
+      childMaxSteps > Math.max(0, rootToken.max_steps - rootToken.steps_used) ||
+      childTtl > rootRemainingTtl);
 
   return (
     <div className="space-y-8">
@@ -336,15 +357,7 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
                 </p>
               </div>
             </div>
-            {rootLiveItem && (
-              <span
-                className={`px-2 py-0.5 rounded border text-[11px] font-mono font-semibold ${statusBadge(
-                  rootLiveItem.status
-                )}`}
-              >
-                {rootLiveItem.status}
-              </span>
-            )}
+            {rootLiveItem && <StatusBadge status={rootLiveItem.status} />}
           </div>
 
           <div className="space-y-4">
@@ -396,7 +409,9 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
                   min={1}
                   max={50}
                   value={maxSteps}
-                  onChange={(e) => setMaxSteps(Number(e.target.value))}
+                  onChange={(e) =>
+                    setMaxSteps(Math.max(1, Math.min(100, Number(e.target.value) || 1)))
+                  }
                   className="w-full h-9 px-3 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
@@ -654,8 +669,9 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
                 </label>
                 <input
                   type="number"
+                  min={1}
                   value={childMaxSteps}
-                  onChange={(e) => setChildMaxSteps(Number(e.target.value))}
+                  onChange={(e) => setChildMaxSteps(Math.max(1, Number(e.target.value) || 1))}
                   className="w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white"
                 />
               </div>
@@ -665,8 +681,9 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
                 </label>
                 <input
                   type="number"
+                  min={1}
                   value={childTtl}
-                  onChange={(e) => setChildTtl(Number(e.target.value))}
+                  onChange={(e) => setChildTtl(Math.max(1, Number(e.target.value) || 1))}
                   className="w-full h-9 px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-xs font-mono text-slate-900 dark:text-white"
                 />
               </div>
@@ -817,13 +834,7 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
                       {tok.steps_used}/{tok.max_steps}
                     </td>
                     <td className="py-3 px-4">
-                      <span
-                        className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${statusBadge(
-                          tok.status
-                        )}`}
-                      >
-                        {tok.status}
-                      </span>
+                      <StatusBadge status={tok.status} />
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
@@ -874,4 +885,6 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
       />
     </div>
   );
-};
+});
+
+TokenStudioView.displayName = "TokenStudioView";

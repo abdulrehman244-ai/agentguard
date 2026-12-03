@@ -264,7 +264,7 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
 
     resize();
 
-    // Hover-only cursor spotlight state (starts hidden at rest, fades cleanly in/out)
+    // Hover-only cursor spotlight state (starts hidden at rest, pauses RAF when settled)
     const pointer = {
       targetX: -999,
       targetY: -999,
@@ -273,6 +273,16 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
       active: false,
       hasMoved: false,
       strength: 0,
+    };
+
+    let rafId = 0;
+    let isLooping = false;
+
+    const startLoop = () => {
+      if (!isLooping) {
+        isLooping = true;
+        rafId = window.requestAnimationFrame(renderFrame);
+      }
     };
 
     const onMouseMove = (e: MouseEvent) => {
@@ -284,10 +294,12 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
         pointer.hasMoved = true;
       }
       pointer.active = true;
+      startLoop();
     };
 
     const onMouseLeave = () => {
       pointer.active = false;
+      startLoop();
     };
 
     window.addEventListener("resize", resize);
@@ -295,16 +307,8 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
     document.addEventListener("mouseleave", onMouseLeave);
     window.addEventListener("blur", onMouseLeave);
 
-    let lastTheme = themeRef.current;
-    let rafId = 0;
-
     const renderFrame = (timeMs: number) => {
       const isDark = themeRef.current === "dark";
-      if (lastTheme !== themeRef.current) {
-        lastTheme = themeRef.current;
-        drawStaticBase();
-      }
-
       const t = timeMs * 0.001;
 
       if (!prefersReducedMotion) {
@@ -430,19 +434,30 @@ export const SecurityMeshBackdrop: React.FC<SecurityMeshBackdropProps> = ({ them
         }
       }
 
+      // Pause RAF loop when spotlight has settled to 0% at idle (0% idle CPU/GPU)
+      if (!pointer.active && pointer.strength <= 0.005) {
+        pointer.strength = 0;
+        isLooping = false;
+        return;
+      }
+
+      if (prefersReducedMotion) {
+        isLooping = false;
+        return;
+      }
+
       rafId = window.requestAnimationFrame(renderFrame);
     };
 
-    rafId = window.requestAnimationFrame(renderFrame);
-
     return () => {
       window.cancelAnimationFrame(rafId);
+      isLooping = false;
       window.removeEventListener("resize", resize);
       window.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseleave", onMouseLeave);
       window.removeEventListener("blur", onMouseLeave);
     };
-  }, []);
+  }, [theme]);
 
   return (
     <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0">

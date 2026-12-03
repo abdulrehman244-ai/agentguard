@@ -387,6 +387,10 @@ class TokenVerifier:
         """Return sorted list of revoked token IDs for security audit visibility."""
         return sorted(self._revoked_tokens)
 
+    def get_steps_used(self, token_id: str, fallback: int = 0) -> int:
+        """Return monotonically tracked step usage for `token_id`."""
+        return max(fallback, self._step_counts.get(token_id, 0))
+
     def _verify_signature(self, token: CapabilityToken) -> bool:
         if not token.signature:
             return False

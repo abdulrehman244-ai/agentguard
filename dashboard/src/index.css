@@ -48,15 +48,6 @@
   }
 }
 
-@keyframes agGridDrift {
-  0% {
-    background-position: 0 0;
-  }
-  100% {
-    background-position: 32px 32px;
-  }
-}
-
 @keyframes agModalIn {
   from {
     opacity: 0;

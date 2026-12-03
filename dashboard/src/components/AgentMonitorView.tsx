@@ -18,7 +18,7 @@ import {
   ObservedAgent,
   TokenHistoryItem,
 } from "../api";
-import { ConfirmDialog, EmptyState, ToastVariant } from "./ui";
+import { ConfirmDialog, EmptyState, StatusBadge, ToastVariant } from "./ui";
 
 interface AgentMonitorViewProps {
   refreshSignal: number;
@@ -39,7 +39,7 @@ function formatTtlRemaining(expiresAt: string, status: TokenHistoryItem["status"
   return `${diffSec}s`;
 }
 
-export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
+export const AgentMonitorView: React.FC<AgentMonitorViewProps> = React.memo(({
   refreshSignal,
   onNavigate,
   onTraceSelect,
@@ -128,16 +128,6 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
     tools.length === 1
       ? svgHeight / 2
       : 54 + (i * (svgHeight - 108)) / Math.max(1, tools.length - 1);
-
-  const statusPill = (status: ObservedAgent["status"] | TokenHistoryItem["status"]) => {
-    if (status === "ACTIVE")
-      return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30";
-    if (status === "REVOKED")
-      return "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30";
-    if (status === "EXPIRED" || status === "EXHAUSTED")
-      return "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30";
-    return "bg-slate-200/70 dark:bg-slate-700/40 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600";
-  };
 
   return (
     <div className="space-y-6">
@@ -429,13 +419,7 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                           {ag.active_tokens}/{ag.token_count} active · {ag.total_calls} call(s)
                         </div>
                       </div>
-                      <span
-                        className={`px-2 py-0.5 rounded border text-[10px] font-mono font-semibold shrink-0 ${statusPill(
-                          ag.status
-                        )}`}
-                      >
-                        {ag.status}
-                      </span>
+                      <StatusBadge status={ag.status} />
                     </button>
                   );
                 })}
@@ -460,13 +444,7 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                       </div>
                     </div>
                   </div>
-                  <span
-                    className={`px-2.5 py-1 rounded border text-xs font-mono font-semibold ${statusPill(
-                      selectedAgent.status
-                    )}`}
-                  >
-                    {selectedAgent.status}
-                  </span>
+                  <StatusBadge status={selectedAgent.status} size="md" />
                 </div>
 
                 {/* Assigned Tools & Resource Scopes */}
@@ -551,13 +529,7 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                             </div>
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
-                            <span
-                              className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${statusPill(
-                                tok.status
-                              )}`}
-                            >
-                              {tok.status}
-                            </span>
+                            <StatusBadge status={tok.status} />
                             {tok.status !== "REVOKED" && (
                               <button
                                 type="button"
@@ -639,4 +611,6 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
       />
     </div>
   );
-};
+});
+
+AgentMonitorView.displayName = "AgentMonitorView";

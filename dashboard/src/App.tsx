@@ -39,7 +39,7 @@ import { AgentMonitorView } from "./components/AgentMonitorView";
 import { AuditLatencyView } from "./components/AuditLatencyView";
 import { TestSuiteView } from "./components/TestSuiteView";
 import { TraceDrawer } from "./components/TraceDrawer";
-import { ConfirmDialog, ToastStack, useToasts } from "./components/ui";
+import { ConfirmDialog, formatTime, ToastStack, useToasts } from "./components/ui";
 
 type NavId = "overview" | "playground" | "tokens" | "agents" | "audit" | "tests";
 
@@ -126,6 +126,28 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  // Automatically sign out cleanly if a session token expires or is revoked server-side
+  useEffect(() => {
+    const onUnauthorized = () => {
+      setStoredToken(null);
+      setUser((prev) => {
+        if (prev) {
+          notify(
+            "Session expired",
+            "warning",
+            "Your session token expired or was invalidated. Please sign in again."
+          );
+        }
+        return null;
+      });
+      setSelectedTrace(null);
+      setNotifOpen(false);
+      setChainPopoverOpen(false);
+    };
+    window.addEventListener("agentguard:unauthorized", onUnauthorized);
+    return () => window.removeEventListener("agentguard:unauthorized", onUnauthorized);
+  }, [notify]);
+
   const refreshShellTelemetry = useCallback(async () => {
     if (!user) return;
     try {
@@ -136,9 +158,7 @@ export const App: React.FC = () => {
       ]);
       setHealth(h);
       setChainInfo(ch);
-      setLastChainCheck(
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      );
+      setLastChainCheck(formatTime());
       setBlockedAlerts(blocked.events.slice(0, 8));
     } catch {
       setHealth(null);
@@ -154,13 +174,17 @@ export const App: React.FC = () => {
     try {
       const ch = await api.verifyAuditChain();
       setChainInfo(ch);
-      setLastChainCheck(
-        new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      );
+      setLastChainCheck(formatTime());
       notify(
         ch.valid ? "Cryptographic Chain Verified" : "Chain Tampering Detected!",
         ch.valid ? "success" : "error",
         `${ch.checked_events} SHA-256 link(s) checked · ${ch.reason}`
+      );
+    } catch (err) {
+      notify(
+        "Chain verification failed",
+        "error",
+        err instanceof Error ? err.message : "Could not verify SHA-256 audit chain."
       );
     } finally {
       setVerifyingChain(false);
@@ -197,7 +221,10 @@ export const App: React.FC = () => {
     }
   };
 
-  const bumpRefresh = () => setRefreshSignal((n) => n + 1);
+  const bumpRefresh = useCallback(() => setRefreshSignal((n) => n + 1), []);
+  const handleNavigate = useCallback((tab: NavId) => setActiveNav(tab), []);
+  const handleCloseTrace = useCallback(() => setSelectedTrace(null), []);
+  const handleCancelLogout = useCallback(() => setConfirmLogout(false), []);
 
   if (bootstrapping) {
     return (
@@ -591,15 +618,15 @@ export const App: React.FC = () => {
           {activeNav === "overview" && (
             <OverviewView
               refreshSignal={refreshSignal}
-              onNavigate={(tab) => setActiveNav(tab)}
-              onTraceSelect={(trace) => setSelectedTrace(trace)}
+              onNavigate={handleNavigate}
+              onTraceSelect={setSelectedTrace}
               onDataMutated={bumpRefresh}
               notify={notify}
             />
           )}
           {activeNav === "playground" && (
             <PlaygroundView
-              onTraceSelect={(trace) => setSelectedTrace(trace)}
+              onTraceSelect={setSelectedTrace}
               onSimulationComplete={bumpRefresh}
               notify={notify}
             />
@@ -614,8 +641,8 @@ export const App: React.FC = () => {
           {activeNav === "agents" && (
             <AgentMonitorView
               refreshSignal={refreshSignal}
-              onNavigate={(tab) => setActiveNav(tab)}
-              onTraceSelect={(trace) => setSelectedTrace(trace)}
+              onNavigate={handleNavigate}
+              onTraceSelect={setSelectedTrace}
               onDataMutated={bumpRefresh}
               notify={notify}
             />
@@ -623,7 +650,7 @@ export const App: React.FC = () => {
           {activeNav === "audit" && (
             <AuditLatencyView
               refreshSignal={refreshSignal}
-              onTraceSelect={(trace) => setSelectedTrace(trace)}
+              onTraceSelect={setSelectedTrace}
               notify={notify}
             />
           )}
@@ -634,7 +661,7 @@ export const App: React.FC = () => {
       </div>
 
       {/* Slide-Over Trace & Token Inspector */}
-      <TraceDrawer trace={selectedTrace} onClose={() => setSelectedTrace(null)} />
+      <TraceDrawer trace={selectedTrace} onClose={handleCloseTrace} />
 
       {/* Confirmed Sign Out Modal */}
       <ConfirmDialog
@@ -643,7 +670,7 @@ export const App: React.FC = () => {
         description="Your current HMAC-SHA256 Bearer session token will be immediately revoked server-side and cleared from this browser."
         confirmLabel="Sign Out"
         destructive
-        onCancel={() => setConfirmLogout(false)}
+        onCancel={handleCancelLogout}
         onConfirm={executeSignOut}
       />
 

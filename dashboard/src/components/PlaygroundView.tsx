@@ -53,7 +53,7 @@ function getPresetCategory(id: string): Exclude<ScenarioCategory, "All"> {
 
 type StageState = "idle" | "running" | "pass" | "warning" | "blocked";
 
-export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
+export const PlaygroundView: React.FC<PlaygroundViewProps> = React.memo(({
   onTraceSelect,
   onSimulationComplete,
   notify,
@@ -675,4 +675,6 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       )}
     </div>
   );
-};
+});
+
+PlaygroundView.displayName = "PlaygroundView";

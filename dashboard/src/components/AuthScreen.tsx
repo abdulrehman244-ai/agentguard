@@ -111,6 +111,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const authSectionRef = useRef<HTMLDivElement | null>(null);
   const emailInputRef = useRef<HTMLInputElement | null>(null);
   const focusTimerRef = useRef<number | null>(null);
+  const verifyTimerRef = useRef<number | null>(null);
   const [authVisible, setAuthVisible] = useState(false);
 
   // Disable browser scroll restoration and always reset to hero top on load/refresh
@@ -142,6 +143,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       window.removeEventListener("pageshow", resetScrollToTop);
       if (focusTimerRef.current !== null) {
         window.clearTimeout(focusTimerRef.current);
+      }
+      if (verifyTimerRef.current !== null) {
+        window.clearTimeout(verifyTimerRef.current);
       }
     };
   }, []);
@@ -215,7 +219,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
   const handleSimulatedSignatureCheck = () => {
     setTokenVerifyState("checking");
-    window.setTimeout(() => {
+    if (verifyTimerRef.current !== null) {
+      window.clearTimeout(verifyTimerRef.current);
+    }
+    verifyTimerRef.current = window.setTimeout(() => {
+      verifyTimerRef.current = null;
       setTokenVerifyState(tokenTampered ? "failed" : "verified");
     }, 260);
   };

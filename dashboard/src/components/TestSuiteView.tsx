@@ -77,7 +77,7 @@ const SECURITY_CONTROLS = [
   },
 ];
 
-export const TestSuiteView: React.FC<TestSuiteViewProps> = ({ refreshSignal, notify }) => {
+export const TestSuiteView: React.FC<TestSuiteViewProps> = React.memo(({ refreshSignal, notify }) => {
   const [suite, setSuite] = useState<SecuritySuiteResponse | null>(null);
   const [revealedCount, setRevealedCount] = useState<number>(0);
   const [expandedAssertionId, setExpandedAssertionId] = useState<string | null>(null);
@@ -531,4 +531,6 @@ export const TestSuiteView: React.FC<TestSuiteViewProps> = ({ refreshSignal, not
       </div>
     </div>
   );
-};
+});
+
+TestSuiteView.displayName = "TestSuiteView";

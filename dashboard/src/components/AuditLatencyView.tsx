@@ -22,7 +22,7 @@ import {
   ExecutionResult,
   MetricsSummary,
 } from "../api";
-import { EmptyState, InfoTooltip, ToastVariant } from "./ui";
+import { EmptyState, formatTime, InfoTooltip, StatusBadge, ToastVariant } from "./ui";
 
 interface AuditLatencyViewProps {
   refreshSignal: number;
@@ -30,7 +30,7 @@ interface AuditLatencyViewProps {
   notify: (title: string, variant?: ToastVariant, description?: string) => void;
 }
 
-export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
+export const AuditLatencyView: React.FC<AuditLatencyViewProps> = React.memo(({
   refreshSignal,
   onTraceSelect,
   notify,
@@ -62,13 +62,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
         setMetrics(m);
         setEvents(a.events);
         setChainStatus(c);
-        setLastVerifiedAt(
-          new Date().toLocaleTimeString([], {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-          })
-        );
+        setLastVerifiedAt(formatTime());
         if (showVerifyToast) {
           setShowChainLinks(true);
           notify(
@@ -582,15 +576,7 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
                           </div>
                         </td>
                         <td className="py-3 px-4">
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold ${
-                              ev.verdict === "ALLOWED"
-                                ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
-                                : "bg-red-500/15 text-red-700 dark:text-red-400"
-                            }`}
-                          >
-                            {ev.verdict}
-                          </span>
+                          <StatusBadge status={ev.verdict} />
                         </td>
                         <td className="py-3 px-4 text-slate-700 dark:text-slate-300">{ev.reason}</td>
                         <td className="py-3 px-4 text-right text-slate-600 dark:text-slate-400">
@@ -655,4 +641,6 @@ export const AuditLatencyView: React.FC<AuditLatencyViewProps> = ({
       </div>
     </div>
   );
-};
+});
+
+AuditLatencyView.displayName = "AuditLatencyView";
