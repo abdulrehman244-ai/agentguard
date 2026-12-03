@@ -3,6 +3,10 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
   body {
     font-family: Inter, system-ui, -apple-system, sans-serif;
   }
@@ -30,5 +34,72 @@
   }
   .dark ::-webkit-scrollbar-thumb:hover {
     background: #374151;
+  }
+}
+
+@keyframes agFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes agGridDrift {
+  0% {
+    background-position: 0 0;
+  }
+  100% {
+    background-position: 32px 32px;
+  }
+}
+
+@keyframes agModalIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.ag-fade-up {
+  animation: agFadeUp 0.5s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.ag-delay-1 {
+  animation-delay: 80ms;
+}
+.ag-delay-2 {
+  animation-delay: 160ms;
+}
+.ag-delay-3 {
+  animation-delay: 240ms;
+}
+.ag-delay-4 {
+  animation-delay: 320ms;
+}
+
+.ag-grid-animated {
+  background-image:
+    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 32px 32px;
+  animation: agGridDrift 24s linear infinite;
+}
+
+.ag-modal-in {
+  animation: agModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ag-fade-up,
+  .ag-grid-animated,
+  .ag-modal-in {
+    animation: none;
   }
 }
