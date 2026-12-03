@@ -17,6 +17,18 @@
         var isDark = saved ? saved === "dark" : true;
         document.documentElement.classList.toggle("dark", isDark);
         document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+
+        if ("scrollRestoration" in window.history) {
+          window.history.scrollRestoration = "manual";
+        }
+        if (/^#(login|auth|console-auth)$/i.test(window.location.hash)) {
+          window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        }
+        window.addEventListener("DOMContentLoaded", function () {
+          window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+          document.documentElement.scrollTop = 0;
+          if (document.body) document.body.scrollTop = 0;
+        });
       })();
     </script>
   </head>

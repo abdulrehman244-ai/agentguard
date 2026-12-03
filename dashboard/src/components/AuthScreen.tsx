@@ -107,9 +107,45 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [healthLatencyMs, setHealthLatencyMs] = useState<number | null>(null);
   const proxyPopoverRef = useRef<HTMLDivElement | null>(null);
 
-  // Scroll-reveal state for bottom Auth section
+  // Scroll-reveal & top-reset refs for Landing / Auth flow
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const authSectionRef = useRef<HTMLDivElement | null>(null);
+  const emailInputRef = useRef<HTMLInputElement | null>(null);
+  const focusTimerRef = useRef<number | null>(null);
   const [authVisible, setAuthVisible] = useState(false);
+
+  // Disable browser scroll restoration and always reset to hero top on load/refresh
+  useEffect(() => {
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+    if (/^#(login|auth|console-auth)$/i.test(window.location.hash)) {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }
+
+    const resetScrollToTop = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" as ScrollBehavior });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      const rootEl = document.getElementById("root");
+      if (rootEl) rootEl.scrollTop = 0;
+      if (rootRef.current) rootRef.current.scrollTop = 0;
+    };
+
+    resetScrollToTop();
+    const rafId = window.requestAnimationFrame(resetScrollToTop);
+
+    window.addEventListener("beforeunload", resetScrollToTop);
+    window.addEventListener("pageshow", resetScrollToTop);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener("beforeunload", resetScrollToTop);
+      window.removeEventListener("pageshow", resetScrollToTop);
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+      }
+    };
+  }, []);
 
   const fetchProxyHealth = async () => {
     const start = performance.now();
@@ -185,6 +221,26 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const scrollToConsoleAuth = () => {
     setAuthVisible(true);
     authSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+
+    if (focusTimerRef.current !== null) {
+      window.clearTimeout(focusTimerRef.current);
+    }
+    const focusEmail = () => {
+      emailInputRef.current?.focus({ preventScroll: true });
+    };
+    const onScrollEnd = () => {
+      if (focusTimerRef.current !== null) {
+        window.clearTimeout(focusTimerRef.current);
+        focusTimerRef.current = null;
+      }
+      focusEmail();
+    };
+    window.addEventListener("scrollend", onScrollEnd, { once: true });
+    focusTimerRef.current = window.setTimeout(() => {
+      window.removeEventListener("scrollend", onScrollEnd);
+      focusTimerRef.current = null;
+      focusEmail();
+    }, 550);
   };
 
   const switchMode = (nextMode: "login" | "signup") => {
@@ -260,7 +316,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
     "w-full h-10 rounded-lg bg-slate-50 dark:bg-[#0B0F19] border text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 transition-all";
 
   return (
-    <div className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 relative transition-colors duration-200">
+    <div
+      ref={rootRef}
+      className="min-h-screen w-full overflow-x-hidden bg-slate-50 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 relative transition-colors duration-200"
+    >
       {/* Interactive Cursor-Reactive Security Mesh & Iconography Backdrop */}
       <SecurityMeshBackdrop theme={theme} />
 
@@ -570,6 +629,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                 <div className="relative">
                   <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
+                    ref={emailInputRef}
                     id="auth-email"
                     type="email"
                     autoComplete="email"
