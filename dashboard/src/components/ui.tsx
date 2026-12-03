@@ -50,12 +50,12 @@ export const ToastStack: React.FC<{
       {toasts.map((t) => {
         const styles =
           t.variant === "success"
-            ? "border-emerald-300 dark:border-emerald-500/40 bg-white dark:bg-[#111827]"
+            ? "border-emerald-300 dark:border-emerald-500/35 bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-xl"
             : t.variant === "error"
-              ? "border-red-300 dark:border-red-500/40 bg-white dark:bg-[#111827]"
+              ? "border-red-300 dark:border-red-500/35 bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-xl"
               : t.variant === "warning"
-                ? "border-amber-300 dark:border-amber-500/40 bg-white dark:bg-[#111827]"
-                : "border-cyan-300 dark:border-cyan-500/40 bg-white dark:bg-[#111827]";
+                ? "border-amber-300 dark:border-amber-500/35 bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-xl"
+                : "border-cyan-300 dark:border-cyan-500/35 bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-xl";
 
         const Icon =
           t.variant === "success"
@@ -143,7 +143,7 @@ export const ConfirmDialog: React.FC<ConfirmDialogProps> = ({
       }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 dark:bg-black/70 backdrop-blur-sm p-4"
     >
-      <div className="w-full max-w-md rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6 shadow-2xl space-y-4">
+      <div className="ag-modal-in w-full max-w-md ag-glass-popover p-6 space-y-4">
         <div className="flex items-start gap-3">
           <div
             className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
@@ -210,8 +210,8 @@ export const EmptyState: React.FC<{
   description: string;
   action?: React.ReactNode;
 }> = ({ icon, title, description, action }) => (
-  <div className="py-12 px-6 text-center rounded-xl border border-dashed border-slate-300 dark:border-[#243044] bg-slate-50/50 dark:bg-[#0B0F19]/40">
-    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-[#161F31] text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto mb-3">
+  <div className="py-10 px-6 text-center rounded-xl border border-dashed border-slate-300/80 dark:border-white/[0.1] bg-slate-50/60 dark:bg-[#080C15]/50 backdrop-blur-sm">
+    <div className="w-10 h-10 rounded-xl bg-white dark:bg-white/[0.04] border border-slate-200/80 dark:border-white/[0.08] text-slate-500 dark:text-slate-400 flex items-center justify-center mx-auto mb-3">
       {icon}
     </div>
     <div className="text-sm font-semibold text-slate-900 dark:text-white">{title}</div>

@@ -103,7 +103,7 @@ export const SimulationResultsPanel: React.FC<SimulationResultsPanelProps> = ({
   const authorizedScopes = token?.resource_scopes?.[result.planned_tool] ?? [];
 
   return (
-    <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] overflow-hidden">
+    <div className="ag-glass-panel overflow-hidden">
       {/* Verdict Header */}
       <div
         className={`px-6 py-4 border-b flex flex-wrap items-center justify-between gap-4 ${
@@ -168,11 +168,11 @@ export const SimulationResultsPanel: React.FC<SimulationResultsPanelProps> = ({
             <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-3">
               Security Checks Performed
             </h3>
-            <div className="divide-y divide-slate-100 dark:divide-[#1A2333] rounded-xl border border-slate-200 dark:border-[#1F2937] overflow-hidden">
+            <div className="divide-y divide-slate-100 dark:divide-white/[0.05] rounded-xl border border-slate-200/80 dark:border-white/[0.07] overflow-hidden">
               {checks.map((c) => (
                 <div
                   key={c.name}
-                  className="px-4 py-2.5 bg-slate-50/40 dark:bg-[#0B0F19]/40 flex items-center justify-between gap-3 text-xs"
+                  className="px-4 py-2.5 bg-slate-50/40 dark:bg-[#080C15]/50 flex items-center justify-between gap-3 text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {c.status === "pass" && (
@@ -200,47 +200,56 @@ export const SimulationResultsPanel: React.FC<SimulationResultsPanelProps> = ({
             </div>
           </div>
 
-          {/* Threat Detection Details */}
-          {(result.quarantine.injection_detected || result.dlp?.blocked) && (
-            <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                Threat Detection Details
-              </h3>
-              {result.quarantine.stripped_segments.length > 0 && (
-                <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-1.5">
-                  <div className="text-xs font-semibold text-amber-900 dark:text-amber-300">
-                    Indirect Prompt Injection Stripped ({result.quarantine.stripped_segments.length})
-                  </div>
-                  {result.quarantine.stripped_segments.map((seg, i) => (
-                    <div
-                      key={i}
-                      className="text-[11px] font-mono text-red-700 dark:text-red-300 line-through"
-                    >
-                      {seg}
-                    </div>
-                  ))}
+          {/* Quarantine Output & Threat Detection Breakdown */}
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Quarantine &amp; Threat Breakdown
+            </h3>
+            {result.quarantine.stripped_segments.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-amber-50/70 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-1.5">
+                <div className="text-xs font-semibold text-amber-900 dark:text-amber-300">
+                  Indirect Prompt Injection Stripped ({result.quarantine.stripped_segments.length})
                 </div>
-              )}
-              {result.dlp?.findings?.length > 0 && (
-                <div className="p-3.5 rounded-xl bg-red-50/70 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 space-y-1.5">
-                  <div className="text-xs font-semibold text-red-800 dark:text-red-300">
-                    DLP Sensitive Data Intercepted ({result.dlp.findings.length})
+                {result.quarantine.stripped_segments.map((seg, i) => (
+                  <div
+                    key={i}
+                    className="text-[11px] font-mono text-red-700 dark:text-red-300 line-through"
+                  >
+                    {seg}
                   </div>
-                  {result.dlp.findings.map((f, i) => (
-                    <div
-                      key={i}
-                      className="text-[11px] font-mono text-red-700 dark:text-red-300 flex items-center justify-between"
-                    >
-                      <span>
-                        {f.rule_id} · {f.category} ({f.severity})
-                      </span>
-                      <span>{f.masked_sample}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
+                ))}
+              </div>
+            )}
+            <div className="p-3.5 ag-glass-subpanel space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] font-mono">
+                <span className="text-cyan-700 dark:text-cyan-400 font-semibold">
+                  Sanitized Schema ({result.quarantine.schema_name})
+                </span>
+                <span className="text-slate-500">extra=&quot;forbid&quot; · 0 tools</span>
+              </div>
+              <pre className="text-[11px] font-mono text-emerald-900 dark:text-emerald-200 overflow-x-auto max-h-36">
+                {JSON.stringify(result.quarantine.extracted_data, null, 2)}
+              </pre>
             </div>
-          )}
+            {result.dlp?.findings?.length > 0 && (
+              <div className="p-3.5 rounded-xl bg-red-50/70 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 space-y-1.5">
+                <div className="text-xs font-semibold text-red-800 dark:text-red-300">
+                  DLP Sensitive Data Intercepted ({result.dlp.findings.length})
+                </div>
+                {result.dlp.findings.map((f, i) => (
+                  <div
+                    key={i}
+                    className="text-[11px] font-mono text-red-700 dark:text-red-300 flex items-center justify-between"
+                  >
+                    <span>
+                      {f.rule_id} · {f.category} ({f.severity})
+                    </span>
+                    <span>{f.masked_sample}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Right: Requested vs Authorized Permissions + Tool Status (5 cols) */}

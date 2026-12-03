@@ -97,6 +97,31 @@
   }
 }
 
+@keyframes agDrawerIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@layer components {
+  .ag-glass-panel {
+    @apply rounded-xl bg-white/85 dark:bg-[#0F172A]/65 backdrop-blur-xl border border-slate-200/80 dark:border-white/[0.08] shadow-sm dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_12px_32px_-12px_rgba(0,0,0,0.45)];
+  }
+
+  .ag-glass-popover {
+    @apply rounded-xl bg-white/95 dark:bg-[#0D1322]/95 backdrop-blur-2xl border border-slate-200/85 dark:border-white/[0.11] shadow-2xl dark:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_24px_60px_-12px_rgba(0,0,0,0.72)];
+  }
+
+  .ag-glass-subpanel {
+    @apply rounded-xl bg-slate-50/85 dark:bg-[#080C15]/70 border border-slate-200/75 dark:border-white/[0.06];
+  }
+}
+
 .ag-fade-up {
   animation: agFadeUp 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -117,6 +142,10 @@
   animation: agModalIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+.ag-drawer-in {
+  animation: agDrawerIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 .ag-scroll-hairline {
   animation: agScrollHairline 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
@@ -128,6 +157,7 @@
 @media (prefers-reduced-motion: reduce) {
   .ag-fade-up,
   .ag-modal-in,
+  .ag-drawer-in,
   .ag-scroll-hairline,
   .ag-arrow-glide {
     animation: none;

@@ -1,5 +1,5 @@
-import React, { useEffect } from "react";
-import { X, ShieldCheck, ShieldAlert, KeyRound, Filter, Terminal } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Check, Copy, X, ShieldCheck, ShieldAlert, KeyRound, Filter, Terminal } from "lucide-react";
 import { ExecutionResult } from "../api";
 
 interface TraceDrawerProps {
@@ -8,7 +8,10 @@ interface TraceDrawerProps {
 }
 
 export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
+  const [hashCopied, setHashCopied] = useState(false);
+
   useEffect(() => {
+    setHashCopied(false);
     if (!trace) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -21,6 +24,16 @@ export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
 
   const isAllowed = trace.verdict === "ALLOWED";
 
+  const copyEventHash = async () => {
+    try {
+      await navigator.clipboard.writeText(trace.audit_event.event_hash);
+      setHashCopied(true);
+      window.setTimeout(() => setHashCopied(false), 1800);
+    } catch {
+      // ignore clipboard restriction
+    }
+  };
+
   return (
     <div
       role="dialog"
@@ -31,9 +44,9 @@ export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-2xl bg-slate-50 dark:bg-[#0E1422] border-l border-slate-200 dark:border-[#1F2937] h-full overflow-y-auto shadow-2xl flex flex-col">
+      <div className="ag-drawer-in w-full max-w-2xl bg-white/95 dark:bg-[#0B111E]/95 backdrop-blur-2xl border-l border-slate-200 dark:border-white/[0.1] h-full overflow-y-auto shadow-2xl flex flex-col">
         {/* Header */}
-        <div className="sticky top-0 z-10 px-6 py-4 bg-white/95 dark:bg-[#111827]/95 backdrop-blur border-b border-slate-200 dark:border-[#1F2937] flex items-center justify-between">
+        <div className="sticky top-0 z-10 px-6 py-4 bg-white/90 dark:bg-[#0E1526]/90 backdrop-blur-xl border-b border-slate-200 dark:border-white/[0.08] flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2.5">
               <span
@@ -186,14 +199,31 @@ export const TraceDrawer: React.FC<TraceDrawerProps> = ({ trace, onClose }) => {
               </div>
             )}
 
-            <div className="p-3 rounded-lg bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] font-mono text-[11px] text-slate-700 dark:text-slate-300 space-y-1 break-all">
+            <div className="p-3 rounded-lg bg-slate-100 dark:bg-[#080C15] border border-slate-200 dark:border-white/[0.08] font-mono text-[11px] text-slate-700 dark:text-slate-300 space-y-1.5 break-all">
               <div>
                 <span className="text-slate-500">prev_hash: </span>
                 {trace.audit_event.prev_hash}
               </div>
-              <div>
-                <span className="text-cyan-700 dark:text-cyan-400">event_hash: </span>
-                {trace.audit_event.event_hash}
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <span className="text-cyan-700 dark:text-cyan-400">event_hash: </span>
+                  {trace.audit_event.event_hash}
+                </div>
+                <button
+                  type="button"
+                  onClick={copyEventHash}
+                  className="shrink-0 h-6 px-2 rounded bg-white dark:bg-white/[0.05] border border-slate-200 dark:border-white/[0.1] hover:border-cyan-500/50 text-[10px] inline-flex items-center gap-1"
+                >
+                  {hashCopied ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-500" /> Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" /> Copy
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           </section>

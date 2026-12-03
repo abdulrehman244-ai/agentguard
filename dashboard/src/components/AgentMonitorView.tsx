@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
+  AlertOctagon,
   Bot,
+  Clock,
   Eye,
   KeyRound,
   RefreshCw,
@@ -9,31 +11,53 @@ import {
   ShieldCheck,
   Terminal,
 } from "lucide-react";
-import { AgentsResponse, api, ExecutionResult, ObservedAgent } from "../api";
-import { EmptyState, ToastVariant } from "./ui";
+import {
+  AgentsResponse,
+  api,
+  ExecutionResult,
+  ObservedAgent,
+  TokenHistoryItem,
+} from "../api";
+import { ConfirmDialog, EmptyState, ToastVariant } from "./ui";
 
 interface AgentMonitorViewProps {
   refreshSignal: number;
   onNavigate: (tab: "playground" | "tokens") => void;
   onTraceSelect: (trace: ExecutionResult) => void;
+  onDataMutated: () => void;
   notify: (title: string, variant?: ToastVariant, description?: string) => void;
+}
+
+function formatTtlRemaining(expiresAt: string, status: TokenHistoryItem["status"]): string {
+  if (status === "REVOKED") return "Revoked";
+  if (status === "EXPIRED") return "Expired";
+  const diffSec = Math.floor((Date.parse(expiresAt) - Date.now()) / 1000);
+  if (Number.isNaN(diffSec)) return "—";
+  if (diffSec <= 0) return "Expired";
+  if (diffSec >= 3600) return `${Math.floor(diffSec / 3600)}h ${Math.floor((diffSec % 3600) / 60)}m`;
+  if (diffSec >= 60) return `${Math.floor(diffSec / 60)}m ${diffSec % 60}s`;
+  return `${diffSec}s`;
 }
 
 export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
   refreshSignal,
   onNavigate,
   onTraceSelect,
+  onDataMutated,
   notify,
 }) => {
   const [data, setData] = useState<AgentsResponse | null>(null);
+  const [tokens, setTokens] = useState<TokenHistoryItem[]>([]);
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
+  const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const loadAgents = useCallback(async () => {
     setLoading(true);
     try {
-      const resp = await api.agents();
+      const [resp, tokResp] = await Promise.all([api.agents(), api.tokens()]);
       setData(resp);
+      setTokens(tokResp.tokens);
       setSelectedAgentId((prev) =>
         prev && resp.agents.some((a) => a.agent_id === prev)
           ? prev
@@ -59,12 +83,37 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
   const selectedAgent: ObservedAgent | null =
     agents.find((a) => a.agent_id === selectedAgentId) ?? agents[0] ?? null;
 
+  const selectedAgentTokens = useMemo(() => {
+    if (!selectedAgent) return [];
+    return tokens.filter((t) => t.subject_agent === selectedAgent.agent_id);
+  }, [tokens, selectedAgent]);
+
   const handleOpenTrace = async (traceId: string) => {
     try {
       const detail = await api.traceDetail(traceId);
       onTraceSelect(detail);
     } catch {
       notify("Trace details unavailable", "warning", "Run a fresh simulation to inspect full trace.");
+    }
+  };
+
+  const executeRevoke = async (tokenId: string) => {
+    setPendingRevokeId(null);
+    try {
+      const res = await api.revokeToken(tokenId);
+      onDataMutated();
+      await loadAgents();
+      notify(
+        "Agent Token Revoked",
+        "warning",
+        `${res.token_id} and any derived child tokens were invalidated via kill-switch.`
+      );
+    } catch (err) {
+      notify(
+        "Token revocation failed",
+        "error",
+        err instanceof Error ? err.message : "Could not revoke token."
+      );
     }
   };
 
@@ -80,16 +129,18 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
       ? svgHeight / 2
       : 54 + (i * (svgHeight - 108)) / Math.max(1, tools.length - 1);
 
-  const statusPill = (status: ObservedAgent["status"]) => {
+  const statusPill = (status: ObservedAgent["status"] | TokenHistoryItem["status"]) => {
     if (status === "ACTIVE")
       return "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30";
     if (status === "REVOKED")
       return "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30";
+    if (status === "EXPIRED" || status === "EXHAUSTED")
+      return "bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-500/30";
     return "bg-slate-200/70 dark:bg-slate-700/40 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-600";
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -97,40 +148,50 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
             Agent Monitor
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Live topology of observed worker agents, granted capability scopes, and audited tool
-            access derived directly from proxy state.
+            Live topology of observed worker agents, granted capability scopes, token TTL status,
+            and kill-switch revocation.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={loadAgents}
-          disabled={loading}
-          className="h-9 px-3 rounded-lg bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-          Refresh Topology
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onNavigate("tokens")}
+            className="h-9 px-3 rounded-lg bg-white/80 dark:bg-[#0F172A]/70 backdrop-blur border border-slate-200/80 dark:border-white/[0.08] hover:border-cyan-500/45 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <KeyRound className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+            Token Studio
+          </button>
+          <button
+            type="button"
+            onClick={loadAgents}
+            disabled={loading}
+            className="h-9 px-3 rounded-lg bg-white/80 dark:bg-[#0F172A]/70 backdrop-blur border border-slate-200/80 dark:border-white/[0.08] hover:border-cyan-500/45 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
+            Refresh Topology
+          </button>
+        </div>
       </div>
 
       {agents.length === 0 ? (
-        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-8">
+        <div className="ag-glass-panel p-8">
           <EmptyState
             icon={<Bot className="w-5 h-5" />}
             title="No agents observed in this session yet"
-            description="Agent Monitor reflects real agents that have minted capability tokens or executed calls through AgentGuardProxy. Run a simulation or mint a token to populate the live agent-to-tool graph."
+            description="Agent Monitor tracks real agents that have minted Ed25519 capability tokens or executed calls through AgentGuardProxy. Run a simulation or mint a token to populate the live agent-to-tool graph."
             action={
               <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
                   onClick={() => onNavigate("playground")}
-                  className="h-9 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-[#0B0F19] text-xs font-semibold"
+                  className="h-9 px-4 rounded-lg bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 text-white dark:text-[#0B0F19] text-xs font-semibold transition-colors"
                 >
                   Open Attack Playground
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate("tokens")}
-                  className="h-9 px-4 rounded-lg bg-slate-100 dark:bg-[#1A2333] text-slate-700 dark:text-slate-200 text-xs font-medium"
+                  className="h-9 px-4 rounded-lg bg-slate-100 dark:bg-white/[0.06] hover:bg-slate-200 dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-200 text-xs font-medium transition-colors"
                 >
                   Mint Token in Studio
                 </button>
@@ -141,15 +202,15 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
       ) : (
         <>
           {/* Interactive Node-Based Agent -> Proxy -> Tool Topology Graph */}
-          <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6">
+          <div className="ag-glass-panel p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
               <div>
                 <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
                   Agent-to-Tool Capability Graph
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Click any agent node to inspect its assigned capabilities, resource scopes, and
-                  recent decisions
+                  Click any agent node to inspect its assigned capabilities, resource targets, token
+                  TTL, and revocation controls
                 </p>
               </div>
               <div className="flex items-center gap-4 text-[11px] font-mono text-slate-500">
@@ -162,7 +223,7 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
               </div>
             </div>
 
-            <div className="overflow-x-auto rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937] p-3">
+            <div className="overflow-x-auto ag-glass-subpanel p-3">
               <svg
                 viewBox={`0 0 860 ${svgHeight}`}
                 className="w-full min-w-[680px] h-auto"
@@ -298,6 +359,7 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                 {tools.map((tool, j) => {
                   const y = toolY(j);
                   const authorized = selectedAgent?.assigned_tools.includes(tool) ?? false;
+                  const scopes = selectedAgent?.resource_scopes[tool] ?? [];
                   return (
                     <g key={tool}>
                       <rect
@@ -325,7 +387,11 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                         y={y + 12}
                         className="fill-slate-500 text-[10px] font-mono"
                       >
-                        {authorized ? "Authorized for selected agent" : "Not granted"}
+                        {authorized
+                          ? scopes.length > 0
+                            ? `Scope: ${scopes.join(", ").slice(0, 22)}`
+                            : "Authorized for selected agent"
+                          : "Not granted"}
                       </text>
                     </g>
                   );
@@ -336,12 +402,12 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
 
           {/* Agents Directory + Selected Agent Details */}
           <div className="grid lg:grid-cols-12 gap-6">
-            {/* Directory List (5 cols) */}
-            <div className="lg:col-span-5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-slate-200 dark:border-[#1F2937] text-xs font-semibold uppercase tracking-wider text-slate-500">
+            {/* Directory List (4 cols) */}
+            <div className="lg:col-span-4 ag-glass-panel overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-200/80 dark:border-white/[0.07] text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Observed Agents ({agents.length})
               </div>
-              <div className="divide-y divide-slate-100 dark:divide-[#1A2333]">
+              <div className="divide-y divide-slate-100 dark:divide-white/[0.05]">
                 {agents.map((ag) => {
                   const isSel = selectedAgent?.agent_id === ag.agent_id;
                   return (
@@ -351,8 +417,8 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                       onClick={() => setSelectedAgentId(ag.agent_id)}
                       className={`w-full px-5 py-3.5 text-left flex items-center justify-between gap-3 transition-colors ${
                         isSel
-                          ? "bg-cyan-50/70 dark:bg-[#141E30]"
-                          : "hover:bg-slate-50 dark:hover:bg-[#161F31]"
+                          ? "bg-cyan-50/70 dark:bg-cyan-500/10"
+                          : "hover:bg-slate-50/80 dark:hover:bg-white/[0.03]"
                       }`}
                     >
                       <div className="min-w-0">
@@ -360,7 +426,7 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                           {ag.agent_id}
                         </div>
                         <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-                          {ag.token_count} token(s) · {ag.total_calls} call(s)
+                          {ag.active_tokens}/{ag.token_count} active · {ag.total_calls} call(s)
                         </div>
                       </div>
                       <span
@@ -376,9 +442,9 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
               </div>
             </div>
 
-            {/* Selected Agent Capability & Activity Inspector (7 cols) */}
+            {/* Selected Agent Capability, Tokens & Activity Inspector (8 cols) */}
             {selectedAgent && (
-              <div className="lg:col-span-7 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6 space-y-5">
+              <div className="lg:col-span-8 ag-glass-panel p-6 space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-cyan-50 dark:bg-cyan-500/10 border border-cyan-200 dark:border-cyan-500/25 flex items-center justify-center text-cyan-600 dark:text-cyan-400">
@@ -405,10 +471,10 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
 
                 {/* Assigned Tools & Resource Scopes */}
                 <div className="grid sm:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937]">
+                  <div className="p-4 ag-glass-subpanel">
                     <div className="text-[11px] font-mono uppercase text-slate-500 mb-2 flex items-center gap-1.5">
                       <Terminal className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                      Assigned Capabilities
+                      Assigned Tool Scopes
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {selectedAgent.assigned_tools.length > 0 ? (
@@ -426,10 +492,10 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#1F2937]">
+                  <div className="p-4 ag-glass-subpanel">
                     <div className="text-[11px] font-mono uppercase text-slate-500 mb-2 flex items-center gap-1.5">
                       <KeyRound className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                      Active Resource Scopes
+                      Resource Targets
                     </div>
                     {Object.keys(selectedAgent.resource_scopes).length > 0 ? (
                       <div className="space-y-1 text-[11px] font-mono">
@@ -448,23 +514,84 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
                   </div>
                 </div>
 
+                {/* Issued Capability Tokens & Direct Revocation Controls */}
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5 flex items-center justify-between">
+                    <span>Issued Capability Tokens ({selectedAgentTokens.length})</span>
+                    <span className="text-[10px] font-mono font-normal">
+                      TTL · Step Budget · Kill-Switch
+                    </span>
+                  </div>
+                  {selectedAgentTokens.length === 0 ? (
+                    <div className="p-3.5 ag-glass-subpanel text-xs font-mono text-slate-500 text-center">
+                      No capability tokens recorded for this agent yet.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-slate-100 dark:divide-white/[0.05] rounded-xl border border-slate-200/80 dark:border-white/[0.07] overflow-hidden">
+                      {selectedAgentTokens.slice(0, 6).map((tok) => (
+                        <div
+                          key={tok.token_id}
+                          className="px-4 py-2.5 bg-slate-50/50 dark:bg-[#080C15]/60 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-cyan-700 dark:text-cyan-400 font-semibold">
+                              {tok.token_id}
+                            </div>
+                            <div className="text-[10px] text-slate-500 flex items-center gap-2 mt-0.5">
+                              <span>{tok.algorithm.toUpperCase()}</span>
+                              <span>·</span>
+                              <span>
+                                steps {tok.steps_used}/{tok.max_steps}
+                              </span>
+                              <span>·</span>
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                {formatTtlRemaining(tok.expires_at, tok.status)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${statusPill(
+                                tok.status
+                              )}`}
+                            >
+                              {tok.status}
+                            </span>
+                            {tok.status !== "REVOKED" && (
+                              <button
+                                type="button"
+                                onClick={() => setPendingRevokeId(tok.token_id)}
+                                className="h-7 px-2.5 rounded-md bg-red-50 dark:bg-red-500/10 hover:bg-red-100 dark:hover:bg-red-500/20 border border-red-200 dark:border-red-500/35 text-red-700 dark:text-red-300 text-[11px] inline-flex items-center gap-1 transition-colors"
+                              >
+                                <AlertOctagon className="w-3 h-3" />
+                                Revoke
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
                 {/* Recent Activity for This Agent */}
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2.5">
                     Recent Agent Activity
                   </div>
                   {selectedAgent.recent_events.length === 0 ? (
-                    <div className="p-4 rounded-xl bg-slate-50 dark:bg-[#0B0F19] border border-dashed border-slate-300 dark:border-[#243044] text-xs font-mono text-slate-500 text-center">
+                    <div className="p-4 ag-glass-subpanel border-dashed text-xs font-mono text-slate-500 text-center">
                       Token issued — no tool calls executed by this agent yet.
                     </div>
                   ) : (
-                    <div className="divide-y divide-slate-100 dark:divide-[#1A2333] rounded-xl border border-slate-200 dark:border-[#1F2937] overflow-hidden">
+                    <div className="divide-y divide-slate-100 dark:divide-white/[0.05] rounded-xl border border-slate-200/80 dark:border-white/[0.07] overflow-hidden">
                       {selectedAgent.recent_events.map((ev) => (
                         <button
                           key={ev.trace_id}
                           type="button"
                           onClick={() => handleOpenTrace(ev.trace_id)}
-                          className="w-full px-4 py-2.5 hover:bg-slate-50 dark:hover:bg-[#161F31] flex items-center justify-between gap-3 text-xs font-mono text-left"
+                          className="w-full px-4 py-2.5 hover:bg-slate-50/80 dark:hover:bg-white/[0.03] flex items-center justify-between gap-3 text-xs font-mono text-left transition-colors"
                         >
                           <span className="inline-flex items-center gap-2 min-w-0">
                             {ev.verdict === "ALLOWED" ? (
@@ -499,6 +626,17 @@ export const AgentMonitorView: React.FC<AgentMonitorViewProps> = ({
           </div>
         </>
       )}
+
+      {/* Confirmation Dialog for Agent Token Revocation */}
+      <ConfirmDialog
+        open={pendingRevokeId !== null}
+        title="Revoke Agent Capability Token?"
+        description={`Triggering kill-switch revocation on ${pendingRevokeId} immediately invalidates this token and any attenuated child tokens.`}
+        confirmLabel="Revoke Token"
+        destructive
+        onCancel={() => setPendingRevokeId(null)}
+        onConfirm={() => pendingRevokeId && executeRevoke(pendingRevokeId)}
+      />
     </div>
   );
 };

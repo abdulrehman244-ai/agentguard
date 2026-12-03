@@ -252,14 +252,23 @@ export const App: React.FC = () => {
   );
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex transition-colors duration-200">
+    <div className="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-900 dark:text-slate-100 flex relative transition-colors duration-200">
+      {/* Subtle Ambient Console Backdrop Glow */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      >
+        <div className="absolute -top-40 left-1/2 -translate-x-1/2 w-[920px] h-[420px] rounded-full bg-cyan-500/[0.05] dark:bg-cyan-500/[0.055] blur-3xl" />
+        <div className="absolute bottom-0 right-1/4 w-[540px] h-[320px] rounded-full bg-teal-500/[0.03] dark:bg-teal-500/[0.04] blur-3xl" />
+      </div>
+
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 bg-white dark:bg-[#0E1422] border-r border-slate-200 dark:border-[#1F2937] sticky top-0 h-screen">
-        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-200 dark:border-[#1F2937]">
+      <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 bg-white/85 dark:bg-[#0B101D]/85 backdrop-blur-xl border-r border-slate-200/80 dark:border-white/[0.07] sticky top-0 h-screen z-20">
+        <div className="h-16 px-5 flex items-center gap-2.5 border-b border-slate-200/80 dark:border-white/[0.07]">
           <img
             src="/assets/logo.png"
             alt="AgentGuard"
-            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-[#243044] object-cover"
+            className="w-8 h-8 rounded-lg border border-slate-200 dark:border-white/[0.1] object-cover"
           />
           <div className="min-w-0">
             <div className="text-sm font-bold tracking-tight text-slate-900 dark:text-white leading-tight">
@@ -274,7 +283,7 @@ export const App: React.FC = () => {
           {renderNavSection("Security Labs")}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 dark:border-[#1F2937] text-[11px] font-mono space-y-1.5">
+        <div className="p-4 border-t border-slate-200/80 dark:border-white/[0.07] text-[11px] font-mono space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-slate-500">Proxy Engine</span>
             <span
@@ -332,9 +341,9 @@ export const App: React.FC = () => {
       )}
 
       {/* Main Column */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div className="relative z-10 flex-1 min-w-0 flex flex-col">
         {/* Top Navigation Bar */}
-        <header className="sticky top-0 z-30 h-16 bg-white/95 dark:bg-[#0E1422]/95 backdrop-blur border-b border-slate-200 dark:border-[#1F2937] px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 h-16 bg-white/85 dark:bg-[#0B101D]/80 backdrop-blur-xl border-b border-slate-200/80 dark:border-white/[0.07] px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -380,7 +389,7 @@ export const App: React.FC = () => {
                 <div
                   role="dialog"
                   aria-label="Cryptographic chain verification details"
-                  className="absolute right-0 mt-2 w-80 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] shadow-2xl z-40 p-4 space-y-3"
+                  className="ag-modal-in absolute right-0 mt-2 w-80 ag-glass-popover z-40 p-4 space-y-3"
                 >
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-white">
@@ -463,7 +472,7 @@ export const App: React.FC = () => {
                 <div
                   role="dialog"
                   aria-label="Recent blocked threat alerts"
-                  className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] shadow-2xl z-40 overflow-hidden"
+                  className="ag-modal-in absolute right-0 mt-2 w-80 sm:w-96 ag-glass-popover z-40 overflow-hidden"
                 >
                   <div className="px-4 py-3 border-b border-slate-200 dark:border-[#1F2937] flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -607,6 +616,7 @@ export const App: React.FC = () => {
               refreshSignal={refreshSignal}
               onNavigate={(tab) => setActiveNav(tab)}
               onTraceSelect={(trace) => setSelectedTrace(trace)}
+              onDataMutated={bumpRefresh}
               notify={notify}
             />
           )}

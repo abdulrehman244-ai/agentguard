@@ -268,7 +268,32 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
     setChildVerifyResult(res);
   };
 
+  const handleLoadFromLedger = (tok: TokenHistoryItem) => {
+    setRootToken(tok);
+    setChildToken(null);
+    setVerifyResult(null);
+    setChildVerifyResult(null);
+    setEscalationAlert(null);
+    setTamperedPreview(false);
+    setSubjectAgent(tok.subject_agent);
+    setSelectedTools(tok.allowed_tools);
+    setOrderScopes((tok.resource_scopes.query_orders || []).join(", "));
+    setEmailScopes((tok.resource_scopes.send_email || []).join(", "));
+    setMaxSteps(tok.max_steps);
+    notify("Loaded token into Workbench", "info", `${tok.token_id} ready for verification or attenuation.`);
+  };
+
   const rootLiveItem = rootToken ? history.find((h) => h.token_id === rootToken.token_id) : null;
+
+  const parsedChildTools = childTools
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const wideningDetected =
+    rootToken !== null &&
+    (parsedChildTools.some((t) => !rootToken.allowed_tools.includes(t)) ||
+      childMaxSteps > rootToken.max_steps ||
+      childTtl > ttlSeconds);
 
   const statusBadge = (status: TokenHistoryItem["status"]) => {
     if (status === "ACTIVE")
@@ -294,7 +319,7 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
       {/* Main Two-Column Workbench */}
       <div className="grid lg:grid-cols-2 gap-6">
         {/* 1. Root Capability Builder & Inspector */}
-        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6 space-y-5">
+        <div className="ag-glass-panel p-6 space-y-5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               <KeyRound className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
@@ -518,22 +543,75 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
         </div>
 
         {/* 2. Monotonic Attenuation Lab */}
-        <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-6 space-y-5">
-          <div className="flex items-center gap-2.5">
-            <GitBranch className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-            <div>
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-white inline-flex items-center">
-                Monotonic Attenuation Lab
-                <InfoTooltip
-                  label="Attenuation info"
-                  text="Delegated child tokens can only narrow parent tools, resource scopes, step budgets, and TTL. Any widening raises PrivilegeEscalationError (HTTP 403)."
-                />
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Derive least-privilege sub-agent tokens from the active root token
-              </p>
+        <div className="ag-glass-panel p-6 space-y-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <GitBranch className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+              <div>
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-white inline-flex items-center">
+                  Monotonic Attenuation Lab
+                  <InfoTooltip
+                    label="Attenuation info"
+                    text="Delegated child tokens can only narrow parent tools, resource scopes, step budgets, and TTL. Any widening raises PrivilegeEscalationError (HTTP 403)."
+                  />
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Derive least-privilege sub-agent tokens from the active root token
+                </p>
+              </div>
             </div>
+            {rootToken && (
+              <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-[10px] font-mono text-cyan-700 dark:text-cyan-300">
+                Parent: {rootToken.token_id.slice(0, 12)}
+              </span>
+            )}
           </div>
+
+          {/* Live Parent → Child Scope Narrowing Diff */}
+          {rootToken && (
+            <div
+              className={`p-3 rounded-xl border text-[11px] font-mono space-y-1.5 ${
+                wideningDetected
+                  ? "bg-red-50/70 dark:bg-red-500/10 border-red-200 dark:border-red-500/35"
+                  : "ag-glass-subpanel"
+              }`}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-slate-500 uppercase text-[10px]">
+                  Parent → Child Scope Narrowing
+                </span>
+                <span
+                  className={
+                    wideningDetected
+                      ? "text-red-600 dark:text-red-400 font-semibold"
+                      : "text-emerald-700 dark:text-emerald-400 font-semibold"
+                  }
+                >
+                  {wideningDetected ? "Escalation Will Reject (403)" : "Valid Monotonic Narrowing"}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <div>
+                  <div className="text-[10px] text-slate-500">Parent Tools / Steps</div>
+                  <div className="text-slate-800 dark:text-slate-200 truncate">
+                    {rootToken.allowed_tools.join(", ")} ({rootToken.max_steps})
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-slate-500">Child Subset / Steps</div>
+                  <div
+                    className={
+                      wideningDetected
+                        ? "text-red-700 dark:text-red-300 truncate"
+                        : "text-teal-700 dark:text-teal-300 truncate"
+                    }
+                  >
+                    {parsedChildTools.join(", ") || "none"} ({childMaxSteps})
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
@@ -680,8 +758,8 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
       </div>
 
       {/* Real Issued Token History Table */}
-      <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#1F2937] flex items-center justify-between">
+      <div className="ag-glass-panel overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200/80 dark:border-white/[0.07] flex items-center justify-between">
           <div>
             <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
               Issued Capability Token Ledger ({history.length})
@@ -749,10 +827,19 @@ export const TokenStudioView: React.FC<TokenStudioViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center gap-1.5">
+                        {tok.status === "ACTIVE" && (
+                          <button
+                            type="button"
+                            onClick={() => handleLoadFromLedger(tok)}
+                            className="h-7 px-2 rounded bg-cyan-500/10 border border-cyan-500/30 text-[11px] text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/20 transition-colors"
+                          >
+                            Use as Root
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleCopyToken(tok)}
-                          className="h-7 px-2 rounded bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-[#243044] text-[11px] text-slate-600 dark:text-slate-300 hover:border-cyan-500"
+                          className="h-7 px-2 rounded bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.09] text-[11px] text-slate-600 dark:text-slate-300 hover:border-cyan-500"
                         >
                           {copiedId === tok.token_id ? "Copied" : "Copy"}
                         </button>

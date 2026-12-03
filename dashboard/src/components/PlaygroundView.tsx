@@ -372,7 +372,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               className={`h-8 px-3 rounded-lg text-xs font-medium transition-colors ${
                 categoryFilter === cat
                   ? "bg-cyan-600 dark:bg-cyan-500 text-white dark:text-[#0B0F19]"
-                  : "bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
+                  : "bg-white/80 dark:bg-[#0F172A]/70 backdrop-blur border border-slate-200/80 dark:border-white/[0.08] text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200"
               }`}
             >
               {cat}
@@ -392,10 +392,10 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
               key={preset.id}
               type="button"
               onClick={() => applyPreset(preset)}
-              className={`text-left p-4 rounded-xl border transition-all ${
+              className={`text-left p-4 ag-glass-panel transition-all duration-150 hover:-translate-y-0.5 ${
                 selected
-                  ? "bg-white dark:bg-[#141E30] border-cyan-600 dark:border-cyan-500 ring-2 ring-cyan-500/20"
-                  : "bg-white dark:bg-[#111827] border-slate-200 dark:border-[#1F2937] hover:border-slate-300 dark:hover:border-slate-600"
+                  ? "border-cyan-600 dark:border-cyan-400/70 ring-2 ring-cyan-500/20"
+                  : "hover:border-cyan-500/40"
               }`}
             >
               <div className="flex items-center justify-between gap-2 mb-2">
@@ -426,7 +426,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
       {/* Configuration Workspace */}
       <div className="grid lg:grid-cols-12 gap-6">
         {/* Untrusted Input Editor (7 cols) */}
-        <div className="lg:col-span-7 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-5 flex flex-col justify-between space-y-4">
+        <div className="lg:col-span-7 ag-glass-panel p-5 flex flex-col justify-between space-y-4">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -511,7 +511,7 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
         </div>
 
         {/* Security Policy Indicators & Run Controls (5 cols) */}
-        <div className="lg:col-span-5 rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-5 flex flex-col justify-between space-y-5">
+        <div className="lg:col-span-5 ag-glass-panel p-5 flex flex-col justify-between space-y-5">
           <div className="space-y-4">
             <div>
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white inline-flex items-center">
@@ -610,13 +610,13 @@ export const PlaygroundView: React.FC<PlaygroundViewProps> = ({
             ) : (
               <Play className="w-4 h-4 fill-current" />
             )}
-            {running ? "Running Security Pipeline..." : "Run Security Simulation"}
+            {running ? "Running Security Pipeline..." : "Run Simulation"}
           </button>
         </div>
       </div>
 
       {/* Interactive 4-Stage Enforcement Pipeline */}
-      <div className="rounded-xl bg-white dark:bg-[#111827] border border-slate-200 dark:border-[#1F2937] p-5">
+      <div className="ag-glass-panel p-5">
         <div className="flex items-center justify-between mb-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             Live Enforcement Pipeline

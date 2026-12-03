@@ -372,12 +372,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
             </div>
 
-            {/* Stagger 2: Centered Headline & Compact Single-Line Subtitle */}
+            {/* Stagger 2: Centered Single-Line Headline & Two-Line Balanced Subheadline */}
             <div className="ag-fade-up ag-delay-1 text-center mb-7">
-              <h1 className="text-2xl sm:text-[2rem] font-semibold tracking-tight text-slate-900 dark:text-white leading-tight">
+              <h1 className="text-xl sm:text-[1.65rem] md:text-[1.75rem] font-semibold tracking-tight text-slate-900 dark:text-white leading-tight md:whitespace-nowrap">
                 Zero-Trust Protection for Multi-Agent LLMs
               </h1>
-              <p className="text-[11px] sm:text-xs font-normal text-slate-500 dark:text-slate-400/85 mt-2 sm:whitespace-nowrap">
+              <p className="text-xs sm:text-[13px] font-normal text-slate-500 dark:text-slate-400/85 mt-2.5 max-w-[420px] mx-auto leading-relaxed [text-wrap:balance]">
                 Cryptographic authorization, DLP guardrails, and tamper-evident auditing on every
                 agent tool call.
               </p>
